@@ -72,7 +72,8 @@ function notaLocalOp(body){
   saveDiff(d);return notasLocal()}
 /* ---------- estado vivo ---------- */
 var lastPin="",mode=null,albumSlugSeen="2027-mood",enlaceSeen="";
-var liveLibUpdatedAt=0,liveNotasUpdatedAt=0,liveAplicado=false;
+var liveLibUpdatedAt=0,liveNotasUpdatedAt=0,liveAplicado=false,libAplicada=false,vivoResponde=false;
+var snapshotNotas=(D.notas||[]).slice();
 function notasMaxTs(notas){var m=0;(notas||[]).forEach(function(n){
   m=Math.max(m,Number(n.updatedAt||n.createdAt||0))});return m}
 var baseNotasTs=notasMaxTs(D.notas);
@@ -92,7 +93,12 @@ function aplicarNotas(notas,updatedAt){
   if(ts&&ts<baseNotasTs)return;
   if(!ts&&liveAplicado)return;
   if(!ts&&!(notas.length)&&baseNotasTs)return;
-  D.notas=notas;
+  if(libAplicada){D.notas=notas}
+  else{ // transición: el vivo aún no tiene la biblioteca del espacio;
+    // se fusiona con el espejo para no esconder notas existentes.
+    var ids={};notas.forEach(function(n){ids[String(n.id)]=1});
+    D.notas=notas.concat(snapshotNotas.filter(function(n){
+      return !ids[String(n.id)]}))}
   if(ts){liveNotasUpdatedAt=Math.max(liveNotasUpdatedAt,ts);baseNotasTs=Math.max(baseNotasTs,ts)}
   liveAplicado=true}
 function aplicarEspacio(d){
@@ -104,7 +110,7 @@ function aplicarEspacio(d){
       // updatedAt monótono para que la página detecte el cambio y
       // re-renderice aunque el reloj del servidor venga igual.
       if(libSig(lib)!==libSig(D.library)&&upd<=cur)lib=Object.assign({},lib,{updatedAt:cur+1});
-      D.library=lib;liveLibUpdatedAt=Math.max(liveLibUpdatedAt,upd);
+      D.library=lib;libAplicada=true;liveLibUpdatedAt=Math.max(liveLibUpdatedAt,upd);
       liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(lib));
       liveAplicado=true}}
   if(d.lyrics&&Array.isArray(d.lyrics.tracks)&&
@@ -124,7 +130,7 @@ function aplicarAlbum(slug,album){
    solo cuando el vivo confirma. Así nada queda atrapado en el navegador. */
 var migrando=false;
 function migrarDiffLocal(){
-  if(migrando||!lastPin||!liveAplicado)return;
+  if(migrando||!lastPin||!vivoResponde)return;
   var d=notaDiff();
   var ops=[];
   d.added.forEach(function(n){ops.push({op:"add",trackId:n.trackId,text:n.text,
@@ -147,7 +153,7 @@ function migrarDiffLocal(){
         .then(function(r){return r.ok?r.json():null})
         .then(function(j){
           if(!j||!Array.isArray(j.notes))return;
-          hubo=true;D.notas=j.notes;liveAplicado=true;
+          hubo=true;aplicarNotas(j.notes,j.notasUpdatedAt||Date.now());
           var dd=notaDiff();
           if(op._localId)dd.added=dd.added.filter(function(n){
             return String(n.id)!==op._localId});
@@ -168,7 +174,7 @@ function sondearVivo(){
     if(!lastPin)return fin();
     realFetch(LIVE+"/api/espacio",{headers:cab,cache:"no-store"})
       .then(function(r){return r.ok?r.json():null})
-      .then(function(d){if(d){aplicarEspacio(d);migrarDiffLocal()}})
+      .then(function(d){if(d){vivoResponde=true;aplicarEspacio(d);migrarDiffLocal()}})
       .catch(function(){}).then(fin,fin);
   }else{ // album público + notas con PIN
     var q=enlaceSeen?"enlace="+encodeURIComponent(enlaceSeen)
@@ -181,7 +187,7 @@ function sondearVivo(){
     if(lastPin)jobs.push(realFetch(LIVE+"/api/notas"+(enlaceSeen?"?enlace="+encodeURIComponent(enlaceSeen):""),
         {headers:cab,cache:"no-store"})
       .then(function(r){return r.ok?r.json():null})
-      .then(function(j){if(j){aplicarNotas(j.notes,j.notasUpdatedAt);quizaDespachar();migrarDiffLocal()}})
+      .then(function(j){if(j){vivoResponde=true;aplicarNotas(j.notes,j.notasUpdatedAt);quizaDespachar();migrarDiffLocal()}})
       .catch(function(){}));
     Promise.all(jobs).then(fin,fin);
   }}
@@ -200,7 +206,7 @@ window.__pollData=function(){
       var sig=JSON.stringify(nd);
       if(sig===__dataSig)return;
       __dataSig=sig;
-      snapshotCoverKeys=coverKeysDe(nd.library);
+      snapshotCoverKeys=coverKeysDe(nd.library);snapshotNotas=(nd.notas||[]).slice();
       var libViva=D.library,notasVivas=D.notas,lyricsVivas=D.lyrics;
       D=nd;
       if(liveAplicado&&liveLibUpdatedAt>Number((nd.library||{}).updatedAt||0))D.library=libViva;
@@ -281,7 +287,11 @@ window.fetch=function(input,opts){
             headers:{"x-pin":pin||lastPin,"Content-Type":"application/json"},
             body:JSON.stringify(body)})
           .then(function(r){return r.json().catch(function(){return{}}).then(function(j){
-            if(r.ok&&Array.isArray(j.notes)){D.notas=j.notes;liveAplicado=true;
+            if(r.ok&&Array.isArray(j.notes)){vivoResponde=true;
+              aplicarNotas(j.notes,j.notasUpdatedAt||Date.now());
+              if((body.op==="delete")&&body.id){var dd=notaDiff();
+                if(dd.deleted.indexOf(String(body.id))<0)dd.deleted.push(String(body.id));
+                saveDiff(dd)}
               __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
               return json({ok:true,notes:notasLocal()})}
             if(r.status===400||r.status===401)return json(j,r.status);
