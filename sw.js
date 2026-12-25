@@ -5,8 +5,8 @@
      escucharla; los rangos se recortan de esa copia (seek y avance
      sin conexión). Si no está guardada, el respaldo va directo a
      GitHub/CDN: cero bytes de audio por Vercel. */
-var SHELL = "mood-shell-v4";
-var DATA = "mood-data-v4";
+var SHELL = "mood-shell-v5";
+var DATA = "mood-data-v5";
 var AUDIO = "mood-audio-v1"; // no renombrar: aquí vive la música guardada
 var SCOPE = self.registration.scope;
 var SHELL_URLS = ["", "index.html", "espacio.html", "sony-camps.html",

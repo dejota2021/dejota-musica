@@ -32,9 +32,11 @@ function githubAudio(id){
   // jsDelivr quedaba lento/pegado en el navegador de Dejota y la música
   // «no cargaba» aunque el archivo existía. jsDelivr/raw/backend quedan
   // como cadena de respaldo automática (ver __audioFallback y watchdog).
-  if(__enVercel)return "https://dejota2021.github.io/dejota-musica/audio/"+
-    encodeURIComponent(id)+".m4a";
-  return __base+"audio/"+encodeURIComponent(id)+".m4a"}
+  // Siempre absoluto a GitHub Pages: en musica.dejota.art el mismo
+  // origen quedaba atrapado por la caché/SW viejo y solo sonaba lo
+  // guardado offline (25 dic 2026).
+  return "https://dejota2021.github.io/dejota-musica/audio/"+
+    encodeURIComponent(id)+".m4a"}
 function backendAudio(t){
   var id=t&&typeof t==="object"?t.id:t;
   var v=t&&typeof t==="object"&&t.sizeBytes?t.sizeBytes+"-"+(t.version||1):"";

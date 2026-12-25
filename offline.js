@@ -18,7 +18,7 @@
   try { base = new URL(".", document.currentScript.src).href; } catch (e) {}
 
   if ("serviceWorker" in navigator && base) {
-    navigator.serviceWorker.register(base + "sw.js", { scope: base })
+    navigator.serviceWorker.register(base + "sw.js?v=5", { scope: base, updateViaCache: "none" }).then(function(r){if(r&&r.update)r.update().catch(function(){})})
       .catch(function () {});
   }
   if (navigator.storage && navigator.storage.persist) {
