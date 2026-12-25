@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Espejo espacio Playlist de música -> repo dejota2021/dejota-musica.
 
-Entrada: tools/.estado/espacio.json con {"library": getlibrary,
-"notas": gettracknotes.notes, "lyrics": opcional}. Lo escribe el cron
-agente que invoca las acciones del espacio (un script no puede).
+Entrada: el backend vivo (25 dic 2026, «todo en vivo desde el
+backend, segundos»): biblioteca, letras y notas directas de
+dejota-musica.vercel.app vía tools/almacen.py, sin cron agente.
 Regenera data.js: álbumes/canciones/playlists/orden/borrados del espacio,
 audio y portadas directos de Drive (dejotamac, carpeta musica.dejota.art),
 letras conservadas (nunca se borra una letra lista por una lectura vacía).
@@ -63,8 +63,12 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         print("otra corrida en curso; salgo"); return
-    snap = json.load(open(SNAP, encoding="utf-8"))
-    lib = snap["library"]
+    sys.path.insert(0, os.path.expanduser("~/workspace/2027-mood-vercel/tools"))
+    import almacen
+    estado = almacen.estado()
+    lib = estado.get("library") or {}
+    snap = {"lyrics": estado.get("lyrics") or {},
+            "notas": (estado.get("notas") or {}).get("notes") or []}
     albums = sorted(lib.get("albums") or [], key=lambda a: a.get("position", 0))
     tracks = lib.get("tracks") or []
     if not albums or not tracks:
@@ -81,6 +85,8 @@ def main():
         f = light.get(t["id"]) or orig.get(t["id"])
         if f:
             audio[str(t["id"])] = f["id"]
+        elif t.get("lightPath") and int(t.get("lightSrcSizeBytes") or -1) == int(t["sizeBytes"]):
+            audio[str(t["id"])] = "backend"
         elif str(t["id"]) in (cur.get("audio") or {}):
             audio[str(t["id"])] = cur["audio"][str(t["id"])]
         else:
@@ -103,7 +109,7 @@ def main():
 
     album_objs = [{"id": a["id"], "title": a.get("title", ""),
                    "artist": a.get("artist", ""),
-                   "position": a.get("position", 0), "coverKey": 1}
+                   "position": a.get("position", 0), "coverKey": a.get("coverKey") or 1}
                   for a in albums]
     playlists = [{"id": p["id"], "albumId": p.get("albumId"),
                   "title": p.get("title", ""), "trackIds": p.get("trackIds", [])}
@@ -130,7 +136,7 @@ def main():
                  for p in playlists if p.get("albumId") == a["id"]]
         return {"slug": slug, "title": a.get("title", ""),
                 "artist": a.get("artist", ""), "coverAlbumId": a["id"],
-                "coverKey": 1, "tracks": ts, "lists": lists}
+                "coverKey": a.get("coverKey") or 1, "tracks": ts, "lists": lists}
 
     # Letras: las del snapshot si traen líneas; si no, conservar las actuales
     # solo para canciones vigentes (borrada en el espacio = fuera).
@@ -245,13 +251,23 @@ def sync_audio(tracks, audio_ids, light_files):
         manifest = json.load(open(MANIFEST))
     live = {str(t["id"]) for t in tracks}
     changed = []
+    by_id = {str(t["id"]): t for t in tracks}
     for tid, fid in audio_ids.items():
         f = light_files.get(int(tid)) or {}
-        stamp = f"{fid}:{f.get('modifiedTime','')}:{f.get('size','')}"
+        t = by_id.get(tid) or {}
+        stamp = f"{fid}:{f.get('modifiedTime','')}:{f.get('size','')}:{t.get('sizeBytes','')}:{t.get('version',1)}"
         local = os.path.join(AUDIO_DIR, f"{tid}.m4a")
         if manifest.get(tid) == stamp and os.path.exists(local):
             continue
-        _download_light(fid, local)
+        if fid == "backend":
+            sys.path.insert(0, os.path.expanduser("~/workspace/2027-mood-vercel/tools"))
+            import almacen
+            data = almacen.bajar(
+                f"/api/sync?kind=raw&path=light/{tid}-{t['sizeBytes']}.m4a")
+            with open(local, "wb") as fh:
+                fh.write(data)
+        else:
+            _download_light(fid, local)
         manifest[tid] = stamp
         changed.append(tid)
     for tid in list(manifest):
