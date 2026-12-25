@@ -243,6 +243,13 @@ async function getMeta(path, maxAgeMs) {
   return meta;
 }
 
+async function getMetaFs(path) {
+  const doc = await getDoc(docId(path)).catch(() => null);
+  return doc ? {
+    size: intF(doc, "size"), chunks: intF(doc, "chunks"),
+    hash: strF(doc, "hash") || null, contentType: strF(doc, "contentType") || null,
+  } : null;
+}
 async function getChunk(path, i, fresh) {
   const key = path + "#" + i;
   const cached = fresh ? null : chunkGet(key);
@@ -256,6 +263,27 @@ async function getChunk(path, i, fresh) {
 }
 
 async function readRawBuffer(path) {
+  if (sbEnabled() && path.endsWith(".json")) {
+    // Doble copia JSON (25 dic 2026): Supabase escribía pero no dejaba
+    // leer (cuota) y Firestore quedaba viejo/vacío -> álbumes y actividad
+    // en cero. Se leen ambas y gana la más completa/nueva.
+    const [sb, fs] = await Promise.all([
+      fetch(sbAuthUrl(path) + "?v=" + Date.now(),
+        { headers: sbHeaders(), cache: "no-store" })
+        .then(async r => r && r.ok ? Buffer.from(await r.arrayBuffer()) : null)
+        .catch(() => null),
+      readRawBufferFs(path).catch(() => null),
+    ]);
+    const score = b => {
+      if (!b) return -1;
+      try {
+        const j = JSON.parse(b.toString("utf8"));
+        return (j.albums || []).length * 100000 + (j.tracks || []).length * 1000 +
+          (j.events || []).length * 10 + Math.min(9, Number(j.updatedAt || 0) / 1e15);
+      } catch (e) { return 0; }
+    };
+    return score(sb) >= score(fs) ? sb : fs;
+  }
   if (sbEnabled()) {
     // ?v= rompe la caché CDN de Supabase: enlaces.json se escribió antes
     // con cache-control de un año y la lectura fresca veía la versión
@@ -266,7 +294,10 @@ async function readRawBuffer(path) {
     // Supabase caído/cuota (25 dic 2026: biblioteca y actividad en cero):
     // caer a la copia Firestore en vez de devolver vacío.
   }
-  const meta = await getMeta(path, 0);
+  return readRawBufferFs(path);
+}
+async function readRawBufferFs(path) {
+  const meta = await getMetaFs(path);
   if (!meta || !meta.chunks) return null;
   const parts = [];
   for (let i = 0; i < meta.chunks; i++) {
@@ -293,7 +324,8 @@ async function putRaw(path, body, contentType) {
     try {
       await sbPut(path, buf, contentType, hash);
       metaCache.set(path, { at: Date.now(), meta: { size: buf.length, hash, contentType } });
-      return { url: null };
+      if (!path.endsWith(".json")) return { url: null };
+      // JSON: también a Firestore (doble copia, ver readRawBuffer).
     } catch (e) {
       // Supabase caído/cuota: escribir en Firestore, no perder el dato.
       console.error("supabase put fallo, respaldo firestore", path, String(e && e.message || e).slice(0, 160));
