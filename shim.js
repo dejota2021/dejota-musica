@@ -28,7 +28,11 @@ function snapshotSigs(lib){var m={};((lib&&lib.tracks)||[]).forEach(function(t){
   if(t&&t.id!=null)m[String(t.id)]=trackSig(t)});return m}
 snapshotTrackSig=snapshotSigs(D.library);
 function githubAudio(id){
-  if(__enVercel)return "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/"+
+  // Primario GitHub Pages (Fastly, 206 + CORS verificados 25 dic 2026):
+  // jsDelivr quedaba lento/pegado en el navegador de Dejota y la música
+  // «no cargaba» aunque el archivo existía. jsDelivr/raw/backend quedan
+  // como cadena de respaldo automática (ver __audioFallback y watchdog).
+  if(__enVercel)return "https://dejota2021.github.io/dejota-musica/audio/"+
     encodeURIComponent(id)+".m4a";
   return __base+"audio/"+encodeURIComponent(id)+".m4a"}
 function backendAudio(t){
