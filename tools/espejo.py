@@ -305,7 +305,8 @@ def git_sync(message):
         _git("rebase", "origin/main", check=False)
     paths = ["data.js", "audio", "index.html", "espacio.html",
              "sony-camps.html", "404.html", "actividad.html", "espacio",
-             "sony-camps", "shim.js", "tools/espejo.py",
+             "sony-camps", "shim.js", "api", "favicon.ico", "assets",
+             "manifest.webmanifest", "vercel.json", "tools/espejo.py",
              "tools/ssh-proxy.py", ".github", "audio-src"]
     # Solo pathspecs que existen o están en el índice (borrados incluidos).
     tracked = set(_git("ls-files", check=False).stdout.split())

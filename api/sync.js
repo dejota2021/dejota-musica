@@ -42,11 +42,11 @@ module.exports = async (req, res) => {
       if (req.method === "GET" && kind === "raw") {
         // Descarga autenticada de un objeto del almacén (migración a Drive).
         const path = (url.searchParams.get("path") || "");
-        // Audio NUNCA por Vercel (25 dic 2026): ni siquiera autenticado.
-        // El audio vive en GitHub Pages (audio/<id>.m4a) y Drive.
-        if (/^(audio|light)\//.test(path))
-          return sendJson(res, 403, { error: "audio_fuera_de_vercel" });
-        if (!/^(cover(-[A-Za-z0-9_-]+)?|mute-foto-\d+)\.jpg$/.test(path))
+        // Descarga autenticada solo para herramientas (SYNC_SECRET):
+        // una vez por canción nueva hacia Drive/GitHub. La reproducción
+        // pública nunca pasa por Vercel.
+        if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(path) &&
+            !/^(cover(-[A-Za-z0-9_-]+)?|mute-foto-\d+)\.jpg$/.test(path))
           return sendJson(res, 400, { error: "path" });
         const r = await getRaw(path);
         if (!r || r.statusCode !== 200) { res.statusCode = r && r.statusCode !== 404 ? 502 : 404; return res.end("no"); }
@@ -55,8 +55,6 @@ module.exports = async (req, res) => {
         return Readable.fromWeb(r.stream).pipe(res);
       }
       if (req.method === "GET" && (kind === "letrasTemp" || kind === "pending")) {
-        return sendJson(res, 403, { error: "audio_fuera_de_vercel" });
-        // eslint-disable-next-line no-unreachable
         const r = await getRaw(kind === "pending" ? "pending/" + id + ".wav" : "letras-temp/" + id + ".bin");
         // 404 solo si de verdad no existe; cuota/almacén caído = su 502,
         // para que letras.py no lo confunda con «sin letrasTemp».
