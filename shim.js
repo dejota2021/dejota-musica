@@ -53,11 +53,64 @@ window.__audioSrc=function(t){
   return espejada?githubAudio(id):backendAudio(t)};
 window.__audioFallback=function(t,src){
   var id=t&&typeof t==="object"?t.id:t;
-  // Si falló el backend, GitHub; si falló GitHub, el backend.
-  if(src&&src.indexOf("/api/audio")>-1)
+  // Cadena completa, nunca un solo intento: Pages -> jsDelivr -> raw ->
+  // backend -> Pages. Cada error/atasco avanza al siguiente eslabón.
+  src=String(src||"");
+  if(src.indexOf("dejota2021.github.io")>-1)
+    return "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/"+
+      encodeURIComponent(id)+".m4a";
+  if(src.indexOf("cdn.jsdelivr.net")>-1)
     return "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/"+
       encodeURIComponent(id)+".m4a";
-  return backendAudio(t)};
+  if(src.indexOf("raw.githubusercontent.com")>-1)
+    return backendAudio(t);
+  if(src.indexOf("/api/audio")>-1)
+    return "https://dejota2021.github.io/dejota-musica/audio/"+
+      encodeURIComponent(id)+".m4a";
+  return githubAudio(id)};
+/* Watchdog de reproducción (25 dic 2026, «no carga la música»): si el
+   <audio> queda pegado cargando sin avanzar, se cambia solo de CDN y se
+   reintenta, sin que Dejota tenga que recargar. La página ya maneja el
+   primer error; esto cubre el atasco silencioso y errores posteriores. */
+(function(){
+  var lastSrc="",lastTime=-1,stuckSince=0,tries={};
+  function avanzar(audio){
+    var src=audio.dataset.src||audio.src||"";
+    var m=src.match(/audio\/(\d+)\.m4a/)||src.match(/[?&]id=(\d+)/);
+    if(!m)return false;
+    var id=m[1],key=id+"|"+src;
+    tries[key]=(tries[key]||0)+1;
+    if(tries[key]>4)return false;
+    var next=window.__audioFallback({id:id},src);
+    if(!next||next===src)return false;
+    var at=audio.currentTime||0;
+    audio.dataset.src=next;audio.dataset.fallback="1";
+    audio.src=next;
+    if(at>1)audio.addEventListener("loadedmetadata",function once(){
+      audio.removeEventListener("loadedmetadata",once);
+      try{audio.currentTime=Math.min(at,audio.duration||at)}catch(e){}
+    });
+    audio.play().catch(function(){});
+    lastSrc=next;lastTime=-1;stuckSince=Date.now();
+    return true;
+  }
+  document.addEventListener("error",function(e){
+    var a=e.target;
+    if(!a||a.tagName!=="AUDIO")return;
+    // La página maneja el primer error (dataset.fallback aún vacío);
+    // si ya lo intentó y sigue fallando, avanzamos la cadena aquí.
+    if(a.dataset.fallback==="1")setTimeout(function(){avanzar(a)},50);
+  },true);
+  setInterval(function(){
+    var a=document.getElementById("audio");
+    if(!a||a.paused||a.ended||!a.src)return;
+    var src=a.dataset.src||a.src;
+    if(src!==lastSrc){lastSrc=src;lastTime=a.currentTime;stuckSince=Date.now();return}
+    if(a.readyState>=3||a.currentTime>lastTime+0.05){
+      lastTime=a.currentTime;stuckSince=Date.now();return}
+    if(Date.now()-stuckSince>6000){stuckSince=Date.now();avanzar(a)}
+  },1000);
+})();
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
 var snapshotCoverKeys={},liveCoverKeys={};
 function coverKeysDe(lib){var m={};((lib&&lib.albums)||[]).forEach(function(a){

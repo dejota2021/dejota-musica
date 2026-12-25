@@ -105,7 +105,7 @@ module.exports = async (req, res) => {
     if (!original) {
       res.statusCode = 302;
       res.setHeader("Location",
-        "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" +
+        "https://dejota2021.github.io/dejota-musica/audio/" +
         encodeURIComponent(id) + ".m4a");
       res.setHeader("Cache-Control", "no-store");
       res.setHeader("X-Audio-Source", "github-respaldo");
