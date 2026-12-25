@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"><style>html,body{touch-action:manipulation}</style><script>(function(){var p=function(e){e.preventDefault()};['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,p,{passive:false})});document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].indexOf(e.key)>-1)e.preventDefault()});document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false})})();</script>
+<title>Actividad — Dejota</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#070707">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{color-scheme:dark;--bg:#070707;--surface:#121212;--text:#f5f5f5;--dim:#9a9a9a;--border:#222;--accent:#ff3b30}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100dvh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+.wrap{max-width:640px;margin:0 auto;padding:calc(22px + env(safe-area-inset-top)) 18px 40px;display:flex;flex-direction:column;gap:18px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font-size:18px;font-weight:600;line-height:1.25}
+h1 span{color:var(--dim);font-weight:400}
+.live{margin-top:4px;display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;animation:pulse 1.6s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.headBtns{display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+.pill{display:flex;align-items:center;gap:8px;min-height:36px;padding:8px 16px;border:1px solid #2a2a2a;border-radius:999px;font-size:13px;white-space:nowrap}
+.pill svg{width:15px;height:15px;fill:currentColor;flex:none}
+#refreshBtn{background:#161616}
+#refreshBtn.spin svg{animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+#cleanBtn{background:transparent;color:#b5b5b5}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px 8px;text-align:center}
+.card .v{font-size:26px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.card .l{font-size:11px;color:#8b8b8b;margin-top:6px}
+h2{font-size:13px;font-weight:600;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.rows{display:flex;flex-direction:column;margin-top:4px}
+.row{display:flex;align-items:center;gap:10px;padding:11px 6px;border-bottom:1px solid #1d1d1d;font-size:14px}
+.row .t{flex:1;min-width:0}
+.row .s{display:block;color:#8b8b8b;font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .c{font-variant-numeric:tabular-nums;font-weight:600;white-space:nowrap}
+.row .h{color:#777;font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:flex;align-items:center;gap:4px;font-size:10px;font-weight:700;letter-spacing:.06em;padding:3px 7px;border-radius:99px;text-transform:uppercase;white-space:nowrap;flex:none}
+.tag svg{width:11px;height:11px;fill:currentColor}
+.tag.play{background:rgba(255,59,48,.16);color:#ff6b61}
+.tag.entrada{background:#1e1e1e;color:#aaa}
+.tag.nuevo{background:var(--accent);color:#fff}
+.bar{display:block;height:4px;background:#222;border-radius:99px;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .5s}
+.muted{color:#777;font-size:13px;text-align:center;padding:14px}
+.foot{color:#777;font-size:13px;text-align:center}
+.confirm{border:1px solid rgba(255,59,48,.45);background:rgba(255,59,48,.08);border-radius:14px;padding:14px 16px}
+.confirm .ct{font-size:14px;font-weight:600}
+.confirm .cs{margin-top:4px;font-size:13px;color:var(--dim)}
+.confirm .cb{margin-top:12px;display:flex;gap:8px}
+.confirm .cb button{flex:1;min-height:40px;border-radius:999px;padding:8px 16px;font-size:14px}
+#cancelClean{border:1px solid #333;background:#161616}
+#doClean{background:var(--accent);color:#fff;font-weight:600}
+.msg{text-align:center;font-size:13px;color:var(--dim)}
+.alert{display:flex;align-items:center;gap:12px;border:1px solid rgba(255,59,48,.45);background:rgba(255,59,48,.12);border-radius:14px;padding:12px 16px}
+.alert .ic{width:32px;height:32px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;flex:none}
+.alert .ic svg{width:11px;height:11px;fill:currentColor}
+.alert .at{flex:1;min-width:0;font-size:14px;font-weight:600}
+.alert .as{display:block;font-size:12px;font-weight:400;color:var(--dim);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.alert .x{width:36px;height:36px;border-radius:50%;color:var(--dim);display:grid;place-items:center;flex:none}
+.alert .x svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}
+.errBox{border:1px solid rgba(255,159,10,.45);background:rgba(255,159,10,.08);border-radius:14px;padding:12px 16px;text-align:center;font-size:13px;color:#ffb340}
+.errBig{padding:24px 0;text-align:center;font-size:14px;color:var(--dim)}
+/* Puerta PIN 3D (23 dic 2026, Dejota: sin foto, solo PIN en mayúscula y
+   4 espacios, tarjeta y fondo interactivos con el mouse) */
+.gate{--mx:0;--my:0;--gx:50%;--gy:50%;position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden;perspective:1100px;background:radial-gradient(720px circle at calc(50% + var(--mx)*90px) calc(42% + var(--my)*70px),color-mix(in srgb,var(--accent) 17%,transparent),transparent 62%),radial-gradient(520px circle at calc(82% - var(--mx)*55px) calc(88% - var(--my)*45px),rgba(255,255,255,.055),transparent 65%),var(--bg)}
+.gateBg{position:absolute;inset:-14%;pointer-events:none;transform-style:preserve-3d;transform:rotateX(calc(var(--my)*-4deg)) rotateY(calc(var(--mx)*5deg)) translate3d(calc(var(--mx)*-20px),calc(var(--my)*-15px),0);transition:transform .4s cubic-bezier(.2,.8,.2,1)}
+.gateBg i{position:absolute;display:block;border-radius:50%}
+.gateBg i:nth-child(1){inset:7% 13%;border:1px solid rgba(255,255,255,.09);background:repeating-radial-gradient(circle,transparent 0 54px,rgba(255,255,255,.035) 55px 56px);transform:translateZ(-110px)}
+.gateBg i:nth-child(2){width:44vmin;height:44vmin;left:8%;top:12%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 34%,transparent),transparent 68%);filter:blur(18px);transform:translateZ(-55px) translate(calc(var(--mx)*26px),calc(var(--my)*20px))}
+.gateBg i:nth-child(3){inset:18% 4%;border-radius:36px;background:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:52px 52px;-webkit-mask-image:radial-gradient(circle at 50% 50%,#000 0 34%,transparent 72%);mask-image:radial-gradient(circle at 50% 50%,#000 0 34%,transparent 72%);transform:translateZ(-170px) rotateX(58deg) scale(1.25)}
+.gateCard{position:relative;width:min(88vw,360px);display:flex;flex-direction:column;gap:18px;padding:36px 28px 28px;border-radius:28px;background:linear-gradient(145deg,rgba(255,255,255,.10),rgba(255,255,255,.025) 44%,rgba(0,0,0,.24)),var(--surface);border:1px solid rgba(255,255,255,.15);box-shadow:calc(var(--mx)*-22px) calc(34px - var(--my)*16px) 70px rgba(0,0,0,.68),inset 0 1px 0 rgba(255,255,255,.16);transform-style:preserve-3d;transform:rotateX(calc(var(--my)*-10deg)) rotateY(calc(var(--mx)*12deg));transition:transform .32s cubic-bezier(.2,.8,.2,1),box-shadow .32s ease}
+.gateCard::before{content:"";position:absolute;inset:0;border-radius:inherit;background:radial-gradient(430px circle at var(--gx) var(--gy),rgba(255,255,255,.17),transparent 43%);pointer-events:none}
+.gateCard::after{content:"";position:absolute;inset:1px;border-radius:27px;border:1px solid rgba(255,255,255,.045);pointer-events:none}
+.pinTitle{position:relative;font-size:clamp(46px,13vw,64px);line-height:1;font-weight:800;letter-spacing:.18em;text-indent:.18em;text-align:center;color:var(--text);text-shadow:0 12px 34px rgba(0,0,0,.55);transform:translateZ(48px)}
+.pinBoxes{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;transform:translateZ(40px)}
+.gate .pinBox{width:100%;min-width:0;min-height:60px;aspect-ratio:1;padding:0;border-radius:16px;background:rgba(0,0,0,.30);border:1px solid rgba(255,255,255,.16);color:var(--text);font:inherit;font-size:30px;font-weight:700;text-align:center;letter-spacing:0;text-indent:0;outline:none;box-shadow:inset 0 2px 10px rgba(0,0,0,.45),0 8px 20px rgba(0,0,0,.22);caret-color:var(--accent)}
+.gate .pinBox:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent),inset 0 2px 10px rgba(0,0,0,.45)}
+.gateCard>input,.gateCard>button,.gateCard>.err{position:relative;transform:translateZ(34px)}
+@media(prefers-reduced-motion:reduce){.gateBg,.gateCard{transform:none;transition:none}}
+.gate button{background:#f5f5f5;color:#000;border-radius:999px;padding:14px;font-weight:700;font-size:16px}
+.gate .err{color:var(--accent);font-size:13px;text-align:center;min-height:16px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.live i,#refreshBtn.spin svg{animation:none}.bar i{transition:none}}
+
+/* Diseño minimalista limpio (23 dic 2026) */
+:root{--bg:#0a0908;--surface:#121110;--border:#232120;--dim:#9c948c;--accent:#e10600}
+body{font-family:"Archivo",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;letter-spacing:-.01em}
+.wrap{gap:22px}
+.live i{animation:none}
+.pill{border-color:transparent;background:transparent}
+#refreshBtn{background:transparent}
+#cleanBtn{color:var(--dim)}
+.card{background:transparent;border:0;border-radius:0;padding:6px 4px}
+.card .v{font-weight:700}
+h2{font-size:12px;letter-spacing:.1em}
+.row{border-bottom:1px solid rgba(255,255,255,.05);padding:12px 2px}
+.bar{background:rgba(255,255,255,.08);height:3px}
+.tag.play{background:transparent;color:#ff6b61;padding-left:0}
+.tag.entrada{background:transparent;color:#8b8b8b;padding-left:0}
+.foot{display:none}
+.confirm,.alert,.errBox{border:0;background:var(--surface);border-radius:16px}
+.gate{background:radial-gradient(640px circle at calc(50% + var(--mx)*60px) calc(42% + var(--my)*50px),color-mix(in srgb,var(--accent) 8%,transparent),transparent 62%),var(--bg)}
+.gateBg i:nth-child(1){border-color:rgba(255,255,255,.04);background:none}
+.gateBg i:nth-child(2){opacity:.45;filter:blur(30px)}
+.gateBg i:nth-child(3){display:none}
+.gateCard{background:var(--surface);border:1px solid rgba(255,255,255,.07);box-shadow:calc(var(--mx)*-14px) calc(22px - var(--my)*10px) 48px rgba(0,0,0,.5);border-radius:24px;padding:32px 26px 24px;gap:16px}
+.gateCard::before{background:radial-gradient(360px circle at var(--gx) var(--gy),rgba(255,255,255,.07),transparent 45%)}
+.gateCard::after{display:none}
+.pinTitle{font-size:clamp(40px,11vw,54px);font-weight:700;text-shadow:none}
+.gate .pinBox{background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.09);box-shadow:none;border-radius:14px}
+.gate .pinBox:focus{box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.gate button{background:var(--accent);color:#fff;padding:13px}
+
+/* Puerta minimalista referencia Dejota (23 dic 2026): tarjeta pequeña,
+   4 puntos cálidos, candado mínimo, fondo negro y 3D sutil con mouse. */
+.gate{background:radial-gradient(620px circle at calc(50% + var(--mx)*34px) calc(48% + var(--my)*26px),rgba(255,214,170,.045),transparent 58%),radial-gradient(900px circle at 50% 50%,#0b0b0b 0,#030303 62%,#000 100%);perspective:900px}
+.gateBg{inset:-18%;transform:rotateX(calc(var(--my)*-1.6deg)) rotateY(calc(var(--mx)*2deg)) translate3d(calc(var(--mx)*-9px),calc(var(--my)*-7px),0);transition:transform .55s cubic-bezier(.2,.8,.2,1)}
+.gateBg i:nth-child(1){inset:8% 16%;border:0;background:repeating-radial-gradient(circle,transparent 0 72px,rgba(255,255,255,.018) 73px 74px);opacity:.55;transform:translateZ(-90px)}
+.gateBg i:nth-child(2){width:42vmin;height:42vmin;left:50%;top:50%;margin:-21vmin 0 0 -21vmin;background:radial-gradient(circle,rgba(255,205,150,.075),transparent 66%);filter:blur(34px);opacity:.8;transform:translateZ(-45px) translate(calc(var(--mx)*14px),calc(var(--my)*10px))}
+.gateBg i:nth-child(3){display:none}
+.gateCard{width:min(82vw,302px);min-height:178px;justify-content:center;align-items:center;gap:27px;padding:42px 34px 30px;border-radius:22px;background:linear-gradient(145deg,rgba(255,255,255,.075),rgba(255,255,255,.018) 42%,rgba(0,0,0,.28)),#171717;border:1px solid rgba(255,255,255,.14);box-shadow:calc(var(--mx)*-12px) calc(24px - var(--my)*8px) 54px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.10);transform:rotateX(calc(var(--my)*-4.5deg)) rotateY(calc(var(--mx)*5.5deg));transition:transform .45s cubic-bezier(.2,.8,.2,1),box-shadow .45s ease}
+.gateCard::before{background:radial-gradient(300px circle at var(--gx) var(--gy),rgba(255,232,205,.075),transparent 46%)}
+.pinTitle{display:none}
+.pinBoxes{display:flex;justify-content:center;gap:19px;transform:translateZ(30px)}
+.gate .pinBox{flex:none;width:38px;height:38px;min-height:38px;aspect-ratio:1;border-radius:50%;border:1px solid rgba(255,255,255,.20);background:radial-gradient(circle at 50% 50%,rgba(0,0,0,.62) 0 33%,rgba(255,255,255,.035) 54%,rgba(0,0,0,.30) 78%);color:transparent;font-size:0;caret-color:transparent;box-shadow:inset 0 3px 9px rgba(0,0,0,.72),inset 0 -1px 0 rgba(255,255,255,.06);transition:border-color .2s ease,box-shadow .25s ease,background .25s ease}
+.gate .pinBox:focus{border-color:rgba(255,226,190,.52);box-shadow:inset 0 3px 9px rgba(0,0,0,.72),0 0 0 3px rgba(255,214,170,.07)}
+.gate .pinBox.filled{border-color:rgba(255,226,190,.48);background:radial-gradient(circle at 50% 50%,#fffaf0 0 5px,#ffe4ba 6px,rgba(255,190,110,.34) 10px,rgba(0,0,0,.38) 18px);box-shadow:inset 0 2px 7px rgba(0,0,0,.55),0 0 18px rgba(255,196,120,.34)}
+.gate .pinBox::selection{background:transparent}
+.gateLock{position:relative;transform:translateZ(26px);display:grid;place-items:center;width:34px;height:28px;min-height:28px;padding:0;background:transparent!important;color:rgba(255,255,255,.58);border-radius:999px;transition:color .2s ease,transform .2s ease}
+.gateLock:hover,.gateLock:focus-visible{color:rgba(255,238,218,.92);outline:none}
+.gateLock:active{transform:translateZ(26px) scale(.94)}
+.gateLock svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.gate .err{position:absolute;left:0;right:0;top:calc(100% + 15px);min-height:0;color:rgba(255,170,150,.88);font-size:12px;font-weight:500;text-align:center;transform:none}
+.gate input:not(.pinBox){width:100%;background:transparent;border:0;border-bottom:1px solid rgba(255,255,255,.13);border-radius:0;color:rgba(255,255,255,.92);padding:2px 4px 9px;font-size:15px;font-weight:500;text-align:center;outline:none;box-shadow:none}
+.gate input:not(.pinBox)::placeholder{color:rgba(255,255,255,.34)}
+.gate input:not(.pinBox):focus{border-bottom-color:rgba(255,226,190,.55);box-shadow:none}
+@media(max-width:380px){.gateCard{padding-left:26px;padding-right:26px}.pinBoxes{gap:15px}.gate .pinBox{width:35px;height:35px;min-height:35px}}
+@media(prefers-reduced-motion:reduce){.gateBg,.gateCard{transform:none;transition:none}}
+
+
+/* Puerta PIN funcional (23 dic 2026): un solo campo real captura teclado,
+   toque y pegado; los puntos son solo la vista. Texto PIN en Aptos. */
+.pinWrap{position:relative;display:flex;flex-direction:column;align-items:center;gap:20px;transform:translateZ(30px)}
+.gate .pinTitle{display:block;font-family:Aptos,"Aptos Display",Calibri,"Segoe UI",sans-serif;font-size:19px;line-height:1;font-weight:600;letter-spacing:.46em;text-indent:.46em;text-align:center;color:rgba(255,248,238,.92);text-shadow:none;transform:none;cursor:text}
+.pinBoxes{position:relative;display:flex;justify-content:center;gap:19px;transform:none;pointer-events:none}
+.pinDot{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.20);background:radial-gradient(circle at 50% 50%,rgba(0,0,0,.62) 0 33%,rgba(255,255,255,.035) 54%,rgba(0,0,0,.30) 78%);box-shadow:inset 0 3px 9px rgba(0,0,0,.72),inset 0 -1px 0 rgba(255,255,255,.06);transition:border-color .2s ease,box-shadow .25s ease,background .25s ease}
+.pinDot.filled{border-color:rgba(255,226,190,.48);background:radial-gradient(circle at 50% 50%,#fffaf0 0 5px,#ffe4ba 6px,rgba(255,190,110,.34) 10px,rgba(0,0,0,.38) 18px);box-shadow:inset 0 2px 7px rgba(0,0,0,.55),0 0 18px rgba(255,196,120,.34)}
+.pinWrap:focus-within .pinDot{border-color:rgba(255,226,190,.42)}
+.gate .pinCapture{position:absolute;left:50%;bottom:-8px;width:230px;height:58px;transform:translateX(-50%);margin:0;padding:0;border:0!important;border-radius:999px;background:transparent!important;box-shadow:none!important;color:transparent!important;-webkit-text-fill-color:transparent;caret-color:transparent;font-size:16px;text-align:center;outline:none;opacity:1;z-index:2}
+.gate .pinCapture::selection{background:transparent}
+@media(max-width:380px){.pinBoxes{gap:15px}.pinDot{width:35px;height:35px}.gate .pinCapture{width:205px}}
+
+/* Pestañas por fuente (23 dic 2026, Dejota: «una pestaña que diga 2027
+   mood y otro espacio y otro sony»): minimalistas, sin tarjetas. */
+.tabs{display:flex;gap:22px;border-bottom:1px solid rgba(255,255,255,.06);overflow-x:auto;scrollbar-width:none}.tabs::-webkit-scrollbar{display:none}.tab{white-space:nowrap}
+.tab{padding:2px 0 10px;font-size:14px;font-weight:600;color:var(--dim);border-bottom:2px solid transparent;margin-bottom:-1px}
+.tab.on{color:var(--text);border-bottom-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="gate" id="gate">
+  <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
+  <form class="gateCard" id="gateForm">
+    <div class="pinWrap">
+      <label class="pinTitle" for="pinInput">PIN</label>
+      <div class="pinBoxes" aria-hidden="true"><span class="pinDot"></span><span class="pinDot"></span><span class="pinDot"></span><span class="pinDot"></span></div>
+      <input id="pinInput" class="pinCapture" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="PIN de 4 dígitos">
+    </div>
+    <div class="err" id="gateErr"></div>
+    <button class="gateLock" type="submit" aria-label="Entrar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg></button>
+  </form>
+</div>
+
+<main class="wrap" id="main" hidden>
+  <div class="top">
+    <div>
+      <h1>Actividad <span id="h1Tab">— 2027 mood</span></h1>
+      <p class="live" role="status"><i></i><span id="liveText">En vivo</span></p>
+    </div>
+    <div class="headBtns">
+      <button class="pill" id="refreshBtn" aria-label="Actualizar actividad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4z"/></svg>Actualizar</button>
+      <button class="pill" id="cleanBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>Limpiar actividad</button>
+    </div>
+  </div>
+
+  <nav class="tabs" id="tabs" aria-label="Actividad por página">
+    <button class="tab on" data-tab="2027-mood">2027 mood</button>
+    <button class="tab" data-tab="espacio">Espacio</button>
+    <button class="tab" data-tab="sony">Sony</button>
+  </nav>
+
+  <div class="confirm" id="confirmBox" hidden>
+    <p class="ct" id="confirmTitle">¿Limpiar la actividad de 2027 mood y dejarla en 0?</p>
+    <p class="cs">Se borran las entradas y los plays de esta pestaña. Las demás pestañas y las canciones no se tocan.</p>
+    <div class="cb">
+      <button id="cancelClean">Cancelar</button>
+      <button id="doClean">Sí, limpiar</button>
+    </div>
+  </div>
+  <p class="msg" id="msg" hidden></p>
+  <div class="alert" id="alertBox" role="alert" hidden></div>
+  <div class="errBox" id="errBox" hidden></div>
+
+  <div class="cards">
+    <div class="card"><div class="v" id="totEntradas">—</div><div class="l">Entradas</div></div>
+    <div class="card"><div class="v" id="totPlays">—</div><div class="l">Plays</div></div>
+    <div class="card"><div class="v" id="totPersonas">—</div><div class="l">Personas</div></div>
+  </div>
+
+  <p class="errBig" id="errBig" hidden></p>
+  <div id="secciones">
+    <section aria-label="Plays por canción">
+      <h2>Plays por canción</h2>
+      <div class="rows" id="porCancion"><p class="muted">Cargando…</p></div>
+    </section>
+    <section aria-label="Por persona" style="margin-top:18px">
+      <h2>Por persona</h2>
+      <div class="rows" id="porPersona"><p class="muted">Cargando…</p></div>
+    </section>
+    <section aria-label="Actividad reciente" style="margin-top:18px">
+      <h2>Reciente</h2>
+      <div class="rows" id="reciente"><p class="muted">Cargando…</p></div>
+    </section>
+  </div>
+
+  
+</main>
+
+<script src="data.js"></script><script src="shim.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+let PIN="";
+const BASE=["Un mundo pa los 2","Pa los dos","Intermitente"];
+const PIN_HASH="d3b07c184a3ba65dbdbb4bafe979f8e84060d299909fd2a6ad657688bc1d1a79";
+async function pinOk(pin){
+  try{
+    const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mood2027:"+pin));
+    return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("")===PIN_HASH;
+  }catch(e){return false}
+}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+// Unificación de personas (23 dic 2026): variantes de Marcelo Ramírez y de
+// David cuentan como una persona cada uno, siempre. El servidor ya entrega
+// el nombre canónico; esto es el mismo candado en la página.
+function canonicalName(nombre){
+  const n=String(nombre||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"")
+    .replace(/[^a-z0-9 ]+/g," ").replace(/\s+/g," ").trim();
+  if(n==="marcelo"||n==="marcelo ramirez"||n==="marceloramirez")return "Marcelo Ramírez";
+  if(["david","david tovar","david jesus","david jesus tovar","david tovar fernandez","david jesus tovar fernandez"].includes(n))return "David";
+  return String(nombre||"").replace(/\s+/g," ").trim();
+}
+const ICO_PLAY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
+const ICO_ENTRADA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 4h-3v7h-2V7H8l4-4zM5 19h14v2H5z"/></svg>';
+let timer=null,inFlight=false,primera=true,conDatos=false;
+let TAB="2027-mood",TODOS=[];
+const TAB_LABEL={"2027-mood":"2027 mood",espacio:"Espacio",sony:"Sony"};
+// Pestaña automática por enlace personalizado con PIN (23 dic 2026,
+// Dejota: «al crear nuevo espacio pin como el de ray, tambien crear
+// automaticamente en actividad la pestaña del album»): cada enlace
+// activo trae su pestaña desde que se crea, con el título del álbum.
+function pintarTabs(enlaces,evs){
+  (enlaces||[]).forEach(l=>{
+    const id="enlace:"+l.code;
+    TAB_LABEL[id]=l.title||l.code.toUpperCase();
+  });
+  (evs||[]).forEach(e=>{
+    if(e.fuente&&e.fuente.startsWith("enlace:")&&!TAB_LABEL[e.fuente])
+      TAB_LABEL[e.fuente]=e.enlaceTitulo||e.album||e.fuente.slice(7).toUpperCase();
+  });
+  const nav=$("tabs");
+  Object.keys(TAB_LABEL).forEach(id=>{
+    if(!nav.querySelector('[data-tab="'+CSS.escape(id)+'"]')){
+      const b=document.createElement("button");
+      b.className="tab";b.dataset.tab=id;b.textContent=TAB_LABEL[id];
+      nav.appendChild(b);
+    }
+  });
+  nav.querySelectorAll(".tab").forEach(b=>{
+    b.classList.toggle("on",b.dataset.tab===TAB);
+    b.onclick=()=>{
+      TAB=b.dataset.tab;
+      nav.querySelectorAll(".tab").forEach(x=>x.classList.toggle("on",x===b));
+      $("h1Tab").textContent="— "+(TAB_LABEL[TAB]||TAB);
+      $("confirmBox").hidden=true;$("msg").hidden=true;
+      pintar(TODOS.filter(e=>e.fuente===TAB));
+    };
+  });
+}
+function fuenteDe(e){
+  const f=String(e.fuente||"").toLowerCase();
+  if(f==="espacio"||f==="sony"||f==="2027-mood")return f;
+  if(/^enlace:[a-z0-9][a-z0-9-]{1,39}$/.test(f))return f;
+  const a=String(e.album||"").toLowerCase();
+  if(a.includes("sony"))return "sony";
+  if(a==="espacio")return "espacio";
+  return "2027-mood";
+}
+const vistos=new Set(),nuevos=new Set();
+let alertTimer=null;
+
+function horaBogota(){
+  return new Intl.DateTimeFormat("es-CO",{timeZone:"America/Bogota",hour:"numeric",minute:"2-digit",second:"2-digit",hour12:true}).format(new Date());
+}
+function programar(seg){
+  clearTimeout(timer);
+  timer=setTimeout(()=>{if(!document.hidden)cargar();else programar(5)},seg*1000);
+}
+async function cargar(){
+  if(inFlight)return;
+  inFlight=true;
+  const btn=$("refreshBtn");btn.classList.add("spin");
+  try{
+    const r=await fetch("/api/actividad?limit=500",{headers:{"x-pin":PIN}});
+    if(!r.ok)throw new Error(r.status);
+    const data=await r.json();
+    const evs=(data.events||[]).map(e=>({id:String(e.id||e.ts+"-"+e.nombre+"-"+e.evento),nombre:canonicalName(e.nombre||""),evento:e.evento||"",cancion:e.cancion||"",
+      album:e.album||"",fuente:fuenteDe(e),enlaceTitulo:e.enlaceTitulo||"",dispositivo:e.dispositivo||"",ciudad:e.ciudad||"",pais:e.pais||"",hora:e.horaBogota||"",ts:Number(e.ts||0)}))
+      .filter(e=>e.evento==="entrada"||e.evento==="play").sort((a,b)=>b.ts-a.ts);
+    const recien=evs.filter(e=>!vistos.has(e.id));
+    evs.forEach(e=>vistos.add(e.id));
+    if(!primera&&recien.length){
+      recien.forEach(e=>nuevos.add(e.id));
+      mostrarAviso(recien[0]);
+    }
+    primera=false;conDatos=true;TODOS=evs;
+    pintarTabs(data.enlaces,evs);
+    $("errBox").hidden=true;$("errBig").hidden=true;$("secciones").hidden=false;
+    pintar(evs.filter(e=>e.fuente===TAB));
+    $("liveText").textContent="En vivo · "+horaBogota();
+    programar(5);
+  }catch(e){
+    const txt="No se pudo cargar la actividad. Toca Actualizar.";
+    if(conDatos){$("errBox").textContent=txt;$("errBox").hidden=false}
+    else{
+      $("secciones").hidden=true;
+      $("errBig").textContent=txt;$("errBig").hidden=false;
+      $("totEntradas").textContent="0";$("totPlays").textContent="0";$("totPersonas").textContent="0";
+    }
+    programar(20);
+  }finally{inFlight=false;btn.classList.remove("spin")}
+}
+function lugar(e){return [e.ciudad,e.pais].filter(Boolean).join(", ")}
+function mostrarAviso(e){
+  const box=$("alertBox");
+  const titulo=e.evento==="play"
+    ? esc(e.nombre)+" está escuchando "+esc(e.cancion)
+    : esc(e.nombre)+" entró a "+esc(TAB_LABEL[e.fuente]||"2027 mood");
+  box.innerHTML='<span class="ic">'+(e.evento==="play"?ICO_PLAY:ICO_ENTRADA)+'</span>'
+    +'<span class="at">'+titulo+'<span class="as">'+esc([e.dispositivo,lugar(e)].filter(Boolean).join(" · "))+(e.hora?" · "+esc(e.hora):"")+'</span></span>'
+    +'<button class="x" id="alertX" aria-label="Cerrar aviso"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+  box.hidden=false;
+  $("alertX").onclick=()=>{box.hidden=true;clearTimeout(alertTimer)};
+  clearTimeout(alertTimer);
+  alertTimer=setTimeout(()=>{box.hidden=true},9000);
+}
+function pintar(evs){
+  const entradas=evs.filter(e=>e.evento==="entrada");
+  const plays=evs.filter(e=>e.evento==="play");
+  const personas=new Map();
+  evs.forEach(e=>{
+    const p=personas.get(e.nombre)||{entradas:0,plays:0,ultima:0,lugar:""};
+    if(e.evento==="entrada")p.entradas++;else p.plays++;
+    if(e.ts>=p.ultima&&lugar(e))p.lugar=lugar(e);p.ultima=Math.max(p.ultima,e.ts);personas.set(e.nombre,p);
+  });
+  $("totEntradas").textContent=entradas.length;
+  $("totPlays").textContent=plays.length;
+  $("totPersonas").textContent=personas.size;
+  const canciones=TAB==="2027-mood"?[...BASE]:[]; // enlaces: solo lo que sonó ahí
+  plays.forEach(e=>{if(e.cancion&&e.cancion!=="—"&&!canciones.includes(e.cancion))canciones.push(e.cancion)});
+  const conteo=c=>plays.filter(e=>e.cancion===c).length;
+  const maxP=Math.max(1,...canciones.map(conteo));
+  $("porCancion").innerHTML=canciones.length?canciones.map(c=>{
+    const n=conteo(c);
+    return `<div class="row"><span class="t">${esc(c)}<span class="bar"><i style="width:${n/maxP*100}%"></i></span></span><span class="c">${n}</span></div>`;
+  }).join(""):'<p class="muted">Sin plays todavía.</p>';
+  const lista=[...personas.entries()].sort((a,b)=>b[1].ultima-a[1].ultima);
+  $("porPersona").innerHTML=lista.length?lista.map(([n,p])=>
+    `<div class="row"><span class="t">${esc(n)}<span class="s">${p.entradas} entrada${p.entradas===1?"":"s"}${p.lugar?" · "+esc(p.lugar):""}</span></span><span class="c">${p.plays} play${p.plays===1?"":"s"}</span></div>`
+  ).join(""):'<p class="muted">Todavía nadie.</p>';
+  $("reciente").innerHTML=evs.length?evs.slice(0,60).map(e=>
+    `<div class="row"><span class="tag ${e.evento}">${e.evento==="play"?ICO_PLAY:ICO_ENTRADA}${e.evento}</span>${nuevos.has(e.id)?'<span class="tag nuevo">Nuevo</span>':""}<span class="t">${esc(e.nombre)}${e.evento==="play"?" · "+esc(e.cancion):""}<span class="s">${esc([e.dispositivo,lugar(e)].filter(Boolean).join(" · "))}</span></span><span class="h">${esc(e.hora)}</span></div>`
+  ).join(""):'<p class="muted">Sin actividad todavía.</p>';
+}
+async function limpiar(){
+  const doBtn=$("doClean"),cancelBtn=$("cancelClean");
+  doBtn.disabled=true;cancelBtn.disabled=true;doBtn.textContent="Limpiando…";
+  try{
+    const r=await fetch("/api/actividad",{method:"DELETE",headers:{"x-pin":PIN,"Content-Type":"application/json"},
+      body:JSON.stringify({fuente:TAB})});
+    if(!r.ok)throw new Error(r.status);
+    TODOS=TODOS.filter(e=>e.fuente!==TAB);
+    $("alertBox").hidden=true;
+    pintar([]);
+    $("liveText").textContent="En vivo · "+horaBogota();
+    $("msg").textContent="Actividad de "+(TAB_LABEL[TAB]||TAB)+" limpia · 0 entradas · 0 plays · 0 personas";
+  }catch(e){
+    $("msg").textContent="No se pudo limpiar la actividad. Intenta de nuevo.";
+  }finally{
+    doBtn.disabled=false;cancelBtn.disabled=false;doBtn.textContent="Sí, limpiar";
+    $("confirmBox").hidden=true;$("msg").hidden=false;
+  }
+}
+function enter(){
+  $("gate").hidden=true;$("main").hidden=false;
+  cargar();
+}
+$("pinInput").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
+$("gateForm").onsubmit=async e=>{
+  e.preventDefault();
+  const pin=$("pinInput").value.trim();
+  if(pin.length!==4){$("gateErr").textContent="Escribe el PIN de 4 dígitos";document.querySelector(".pinCapture").focus();return}
+  if(!(await pinOk(pin))){$("gateErr").textContent="PIN incorrecto, intenta de nuevo";if(window.__clearPinBoxes)__clearPinBoxes();return}
+  PIN=pin;enter();
+};
+pintarTabs([],[]);
+$("refreshBtn").onclick=()=>{$("msg").hidden=true;cargar()};
+$("cleanBtn").onclick=()=>{$("msg").hidden=true;
+  $("confirmTitle").textContent="¿Limpiar la actividad de "+(TAB_LABEL[TAB]||TAB)+" y dejarla en 0?";
+  $("confirmBox").hidden=false};
+$("cancelClean").onclick=()=>{$("confirmBox").hidden=true};
+$("doClean").onclick=limpiar;
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&PIN)cargar()});
+</script>
+
+<script>
+/* Puerta PIN: un solo campo real (teclado, toque y pegado) + puntos de vista;
+   fondo y tarjeta siguen el mouse con 3D sutil. */
+(()=>{const gate=document.getElementById("gate");if(!gate)return;
+ const input=gate.querySelector(".pinCapture");
+ const dots=[...gate.querySelectorAll(".pinDot")];
+ const form=gate.querySelector("form");
+ const nameInput=gate.querySelector("#nameInput");
+ let submittedPin="",submitTimer=0;
+ const clean=()=>{const v=input.value.replace(/\D/g,"").slice(0,4);if(input.value!==v)input.value=v;return v};
+ const sync=()=>{const pin=clean();dots.forEach((d,i)=>d.classList.toggle("filled",i<pin.length));
+  clearTimeout(submitTimer);
+  if(pin.length<4){submittedPin="";return}
+  if(pin!==submittedPin){submittedPin=pin;submitTimer=setTimeout(()=>{if(clean()===pin&&form)form.requestSubmit()},90)}};
+ window.__clearPinBoxes=()=>{input.value="";submittedPin="";sync();input.focus({preventScroll:true})};
+ input.addEventListener("input",sync);
+ input.addEventListener("paste",()=>setTimeout(sync,0));
+ gate.addEventListener("pointerdown",e=>{
+  if(e.target.closest("button")||e.target.closest("#nameInput"))return;
+  if(e.target!==input){e.preventDefault();input.focus({preventScroll:true})}});
+ document.addEventListener("keydown",e=>{
+  if(gate.hidden||e.metaKey||e.ctrlKey||e.altKey)return;
+  const t=e.target;
+  if(t===input||t.tagName==="TEXTAREA"||t.isContentEditable)return;
+  if(t.id==="nameInput"&&t.value.trim())return;
+  if(/^\d$/.test(e.key)){e.preventDefault();input.focus({preventScroll:true});
+   if(input.value.length<4){input.value+=e.key;sync()}}
+  else if(e.key==="Backspace"){e.preventDefault();input.focus({preventScroll:true});
+   input.value=input.value.slice(0,-1);sync()}});
+ sync();
+ requestAnimationFrame(()=>{if(!gate.hidden)(nameInput||input).focus({preventScroll:true})});
+ if(!matchMedia("(prefers-reduced-motion: reduce)").matches){
+  let raf=0;
+  gate.addEventListener("pointermove",e=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;
+   const x=e.clientX/innerWidth*2-1,y=e.clientY/innerHeight*2-1;
+   gate.style.setProperty("--mx",x.toFixed(3));gate.style.setProperty("--my",y.toFixed(3));
+   gate.style.setProperty("--gx",(e.clientX/innerWidth*100).toFixed(1)+"%");
+   gate.style.setProperty("--gy",(e.clientY/innerHeight*100).toFixed(1)+"%")})});
+  gate.addEventListener("pointerleave",()=>{gate.style.setProperty("--mx","0");gate.style.setProperty("--my","0");
+   gate.style.setProperty("--gx","50%");gate.style.setProperty("--gy","50%")});
+ }
+})();
+</script>
+</body>
+</html>
