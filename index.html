@@ -670,7 +670,7 @@ audio.addEventListener("error",()=>{if(!currentId)return;
   setTimeout(()=>{if(String(currentId)===String(id)&&
       audio.currentTime<=at+0.05&&audio.readyState<3&&!audio.ended){
     toast("Esa canción aún se está sincronizando");step(1,true)}},12000)});
-audio.addEventListener("play",renderPlayer);audio.addEventListener("pause",renderPlayer);
+audio.addEventListener("play",renderPlayer);audio.addEventListener("pause",renderPlayer);audio.addEventListener("playing",renderPlayer);audio.addEventListener("ended",renderPlayer);
 function renderPlayer(){
   const t=trackById(currentId),a=t&&albumById(t.albumId);
   $("#player").innerHTML=`

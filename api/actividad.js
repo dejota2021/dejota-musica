@@ -6,9 +6,18 @@ const { readJsonFresh, writeJson, readJsonBody, pinOk, espacioPinOk, syncOk, sen
 const { ALBUM_LINKS, albumLink, publicLink, getLinks } = require("./_enlaces");
 module.exports.config = { api: { bodyParser: false } };
 const PATH = "actividad.json";
+// Memoria de instancia + fusión anti-vacío (25 dic 2026): con la cuota
+// de lectura agotada, readJsonFresh devolvía vacío y cada POST pisaba
+// actividad.json con 1 solo evento; Pau/sisi se perdían. Nunca se
+// escribe un doc con menos eventos que los ya vistos en esta instancia.
+let memEvents = [];
 async function doc() {
   const d = await readJsonFresh(PATH).catch(() => null);
-  return d && Array.isArray(d.events) ? d : { events: [] };
+  const stored = d && Array.isArray(d.events) ? d.events : [];
+  const byId = new Map();
+  for (const e of stored.concat(memEvents)) if (e && e.id) byId.set(e.id, e);
+  memEvents = [...byId.values()].sort((a,b)=>(a.ts||0)-(b.ts||0)).slice(-1000);
+  return { events: memEvents.slice(), updatedAt: (d && d.updatedAt) || Date.now() };
 }
 function geo(req) {
   const dec = v => { try { return decodeURIComponent(String(v || "")); } catch (e) { return String(v || ""); } };

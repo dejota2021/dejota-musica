@@ -664,7 +664,7 @@ audio.addEventListener("error",()=>{if(!currentId)return;
       toast("Esa canción no está guardada sin conexión");
     return}
   toast("Esa canción aún se está sincronizando");step(1,true)});
-audio.addEventListener("play",renderPlayer);audio.addEventListener("pause",renderPlayer);
+audio.addEventListener("play",renderPlayer);audio.addEventListener("pause",renderPlayer);audio.addEventListener("playing",renderPlayer);audio.addEventListener("ended",renderPlayer);
 function renderPlayer(){
   const t=trackById(currentId),a=t&&albumById(t.albumId);
   $("#player").innerHTML=`
