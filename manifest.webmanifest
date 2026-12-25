@@ -1,7 +1,7 @@
 {
-  "name": "2027 mood — Dejota",
-  "short_name": "2027 mood",
-  "description": "Escucha 2027 mood, de Dejota.",
+  "name": "Playlist de música — Dejota",
+  "short_name": "Dejota",
+  "description": "Espacio interno de música de Dejota.",
   "start_url": ".",
   "display": "standalone",
   "background_color": "#070707",

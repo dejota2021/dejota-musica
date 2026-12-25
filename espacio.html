@@ -1,11 +1,14 @@
 <!doctype html>
 <html lang="es"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover, maximum-scale=1, user-scalable=no"><style>html,body{touch-action:manipulation}</style><script>(function(){var p=function(e){e.preventDefault()};['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,p,{passive:false})});document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].indexOf(e.key)>-1)e.preventDefault()});document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false})})();</script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover, maximum-scale=1, user-scalable=no"><style>html,body{touch-action:manipulation}#playBtn{width:42px;height:42px;min-height:42px}
+.player img,.player .ph,.idleCover{width:36px;height:36px}
+.pRow{gap:6px;padding:6px 8px}.wrap{padding-left:14px;padding-right:14px}}
+</style><script>(function(){var p=function(e){e.preventDefault()};['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,p,{passive:false})});document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].indexOf(e.key)>-1)e.preventDefault()});document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false})})();</script>
 <title>Espacio — Dejota</title><meta name="robots" content="noindex">
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <meta name="theme-color" content="#0a0908">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://drive.usercontent.google.com" crossorigin><link rel="preconnect" href="https://drive.google.com" crossorigin><link rel="manifest" href="manifest.webmanifest"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -319,6 +322,11 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 .gate .pinCapture::selection{background:transparent}
 @media(max-width:380px){.pinBoxes{gap:15px}.pinDot{width:35px;height:35px}.gate .pinCapture{width:205px}}
 
+/* Móvil primero: reproductor completo sin aplastar el título */
+@media(max-width:480px){.controls button{width:34px;height:38px;min-height:38px}
+#playBtn{width:42px;height:42px;min-height:42px}
+.player img,.player .ph,.idleCover{width:36px;height:36px}
+.pRow{gap:6px;padding:6px 8px}.wrap{padding-left:14px;padding-right:14px}}
 </style></head><body>
 <div class="gate" id="gate">
   <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -348,8 +356,8 @@ let PIN="", lib=null, lyrics={tracks:[]}, notas=[], view={name:"home"}, queue=[]
 let shuffle=false, repeat=false, followAlbum=true, lyricsWanted=false;
 const audio=$("#audio");
 
-const albumById=id=>lib.albums.find(a=>String(a.id)===String(id));
-const trackById=id=>lib.tracks.find(t=>String(t.id)===String(id));
+const albumById=id=>lib&&lib.albums.find(a=>String(a.id)===String(id));
+const trackById=id=>lib&&lib.tracks.find(t=>String(t.id)===String(id));
 const lyricOf=id=>lyrics.tracks.find(t=>String(t.id)===String(id));
 const hueOf=s=>[...String(s||"?")].reduce((a,c)=>a+c.charCodeAt(0),0)%360;
 const phStyle=s=>`background:linear-gradient(135deg,hsl(${hueOf(s)} 65% 42%),hsl(${(hueOf(s)+50)%360} 70% 28%))`;
@@ -389,14 +397,22 @@ function save(){clearTimeout(saveTimer);setSync("Sincronizando…");
       else{setSync("Sincronización pendiente · se reintenta solo");setTimeout(save,5000)}}},350)}
 function setSync(m){const el=$("#syncState");if(el)el.textContent=m}
 const PIN_HASH="d3b07c184a3ba65dbdbb4bafe979f8e84060d299909fd2a6ad657688bc1d1a79";
-async function pinOk(pin){try{const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mood2027:"+pin));return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("")===PIN_HASH}catch(e){return false}}
+const PIN_FALLBACK="1eda8b5715dc8b-7fe7e5640056a";
+function pinFallback(pin){const s="mood2027:"+pin;const h=seed=>{let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;
+ for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+ h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+ h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+ return(4294967296*(2097151&h2)+(h1>>>0)).toString(16)};return h(7)+"-"+h(99)}
+async function pinOk(pin){try{if(crypto.subtle){const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mood2027:"+pin));
+ return [...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("")===PIN_HASH}}catch(e){}
+ return pinFallback(pin)===PIN_FALLBACK}
 $("#gateForm").addEventListener("submit",async e=>{e.preventDefault();PIN=$("#codeInput").value.trim();
   try{if(!(await pinOk(PIN)))throw new Error("PIN");await loadAll();
     if(window.OfflineMusic){
       if(apiFromCache){if(!await OfflineMusic.checkVerifier("espacio",PIN))throw new Error("PIN")}
       else OfflineMusic.storeVerifier("espacio",PIN)}
     $("#gate").hidden=true;$("#main").hidden=false;$("#player").hidden=false;renderPlayer();
-    aviso("entrada","—","Espacio");setInterval(poll,3000)}
+    aviso("entrada","—","Espacio")}
   catch(err){$("#gateErr").textContent="PIN incorrecto, intenta de nuevo";PIN="";if(window.__clearPinBoxes)__clearPinBoxes()}});
 async function poll(){if(document.hidden||!lib)return;
   try{const d=await api("/api/espacio");
@@ -426,20 +442,19 @@ function head(title,back){return `<div class="head">${back?`<button class="iconB
   <h1>${esc(title)}</h1><span class="sync" id="syncState"></span></div>`}
 window.goHome=()=>{view={name:"home"};render()};
 function renderHome(){
-  const general=lib.playlists.filter(p=>p.albumId==null), loose=looseTracks();
+  const general=lib.playlists, loose=looseTracks();
   $("#main").innerHTML=
   `<div class="actions"><span class="sync" id="syncState"></span>
-   <button class="pill" onclick="playRandom()">Aleatorio</button>
-   <button class="pill red" onclick="newAlbum()">+ Álbum</button></div>
+   <button class="pill" onclick="playRandom()">Aleatorio</button></div>
    <input class="search" id="search" placeholder="Buscar canción…" value="">
    <div class="accessRow"><button class="access" onclick="view={name:'playlists'};render()">Playlists${general.length?" · "+general.length:""}</button>
-   ${loose.length?`<button class="access" onclick="document.getElementById('sinAlbum').scrollIntoView({behavior:'smooth'})">Sin álbum</button>`:""}
+   <button class="access" onclick="document.getElementById('sinAlbum').scrollIntoView({behavior:'smooth'})">Sin álbum${loose.length?" · "+loose.length:""}</button>
 </div>
    <div class="grid">${sortedAlbums().map(a=>`<div class="albumCard" data-album="${a.id}">
-     <button onclick="openAlbum('${a.id}')">${a.coverKey?`<img src="${coverUrl(a)}" alt="" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(a.title)}">${esc((a.title||"?")[0])}</div>`}
+     <button onclick="openAlbum('${a.id}')">${a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(a.title)}">${esc((a.title||"?")[0])}</div>`}
      <div class="t">${esc(a.title)}</div></button>
      </div>`).join("")}</div>
-   ${loose.length?`<div class="sec" id="sinAlbum">Canciones sin álbum</div>${trackRows(loose,null)}`:""}`;
+   <div class="sec" id="sinAlbum">Canciones sin álbum</div>${loose.length?trackRows(loose,null):`<div style="color:var(--dim);font-size:13px;padding:0 4px">Sin canciones sin álbum.</div>`}`;
   $("#search").addEventListener("input",e=>{const q=e.target.value.trim();if(q){view={name:"search",q};render();
     const s=$("#search");s.focus();s.setSelectionRange(s.value.length,s.value.length)}});
 }
@@ -469,7 +484,6 @@ function trackRows(tracks,albumId,showAlbum){
     ${pct!=null?`<span class="pct">Letra ${Math.round(pct)}%</span>`:""}
     <span class="d">${t.durationSecs?fmt(t.durationSecs):""}</span>
     ${notesBtnHtml(t)}
-    <button class="iconBtn menuBtn" onclick="trackMenu('${t.id}')" aria-label="Opciones"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></button>
    </div>`}).join("");
 }
 function renderAlbum(id){
@@ -478,12 +492,12 @@ function renderAlbum(id){
   const all=albumTracks(id), rest=all.filter(t=>!inLists.has(String(t.id)));
   const total=all.reduce((acc,t)=>acc+(t.durationSecs||0),0);
   $("#main").innerHTML=head("",true)+`
-   <div class="albumHead">${a.coverKey?`<img src="${coverUrl(a)}" alt="" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(a.title)}">${esc((a.title||"?")[0])}</div>`}
+   <div class="albumHead">${a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(a.title)}">${esc((a.title||"?")[0])}</div>`}
     <div class="albumMeta"><h1>${esc(a.title)}</h1>
     <div class="meta">${esc(a.artist||"")}${a.artist?" · ":""}${all.length} canciones${total?" · "+fmtDur(total):""}</div></div></div>
    <div class="playRow">
     <button class="playAll" onclick="playAlbum('${id}')"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>Reproducir</button>
-    <button class="iconBtn" onclick="albumMenu('${id}')" aria-label="Opciones del álbum" title="Opciones del álbum"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg></button></div>
+</div>
    ${lists.map(l=>{const ts=l.trackIds.map(trackById).filter(Boolean);
      const dur=ts.reduce((acc,t)=>acc+(t.durationSecs||0),0);return `
      <div class="listCard">
@@ -492,8 +506,6 @@ function renderAlbum(id){
        <div class="ltWrap"><span class="lt">${esc(l.title)}</span><span class="lc">${ts.length} canciones${dur?" · "+fmtDur(dur):""}</span></div>
        <button class="listPlay" onclick="playList('${l.id}')" aria-label="Reproducir lista"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button></div>
       <div class="listBody">${trackRows(ts,id)}</div>
-      <div class="listFoot">
-       <button class="icon32" onclick="renameList('${l.id}')" aria-label="Renombrar lista" title="Renombrar lista"><svg viewBox="0 0 24 24"><path d="M16.5 4.5l3 3L8 19l-4 1 1-4z"/></svg></button></div>
      </div>`}).join("")}
    ${lists.length&&rest.length?`<div class="listCard"><div class="listHead">
       <button class="chev" onclick="this.closest('.listCard').classList.toggle('closed')" aria-label="Mostrar u ocultar"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
@@ -502,23 +514,21 @@ function renderAlbum(id){
    ${lists.length?"":trackRows(all,id)}`;
 }
 function renderPlaylists(){
-  const general=lib.playlists.filter(p=>p.albumId==null);
+  const general=lib.playlists;
   $("#main").innerHTML=head("Playlists",true)+
    (general.length?general.map(p=>{const ts=p.trackIds.map(trackById).filter(Boolean);
      const dur=ts.reduce((acc,t)=>acc+(t.durationSecs||0),0);return `
      <div class="listCard"><div class="listHead">
-      <button class="ltWrap" onclick="view={name:'playlist',id:'${p.id}'};render()"><span class="lt">${esc(p.title)}</span><span class="lc">${ts.length} canciones${dur?" · "+fmtDur(dur):""}</span></button>
+      <button class="ltWrap" onclick="view={name:'playlist',id:'${p.id}'};render()"><span class="lt">${esc(p.title)}</span><span class="lc">${p.albumId!=null&&albumById(p.albumId)?esc(albumById(p.albumId).title)+" · ":""}${ts.length} canciones${dur?" · "+fmtDur(dur):""}</span></button>
       <button class="listPlay" onclick="playList('${p.id}')" aria-label="Reproducir playlist"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button></div>
-     <div class="listFoot"><span class="addSongs"></span>
-      <button class="icon32" onclick="renameList('${p.id}')" aria-label="Renombrar playlist" title="Renombrar playlist"><svg viewBox="0 0 24 24"><path d="M16.5 4.5l3 3L8 19l-4 1 1-4z"/></svg></button></div></div>`}).join("")
+     </div>`}).join("")
     :`<div style="color:var(--dim)">Sin playlists todavía.</div>`);
 }
 function renderPlaylist(id){
   const p=lib.playlists.find(x=>String(x.id)===String(id)); if(!p){view={name:"playlists"};return render()}
   const ts=p.trackIds.map(trackById).filter(Boolean);
   $("#main").innerHTML=head(p.title,true)+
-   `<div class="rowBtns"><button class="pill red" onclick="playList('${id}')">Reproducir</button>
-    <button class="pill" onclick="listMenu('${id}')">Opciones</button></div>${trackRows(ts,null,true)}`;
+   `<div class="rowBtns"><button class="pill red" onclick="playList('${id}')">Reproducir</button></div>${trackRows(ts,null,true)}`;
 }
 /* ---------- reproducción ---------- */
 function setQueue(ids,startId,source){queue=ids.map(String);qIndex=queue.indexOf(String(startId));queueSource=source||null;playCurrent()}
@@ -649,7 +659,7 @@ function renderPlayer(){
     <span>${fmt(audio.duration||(t&&t.durationSecs)||0)}</span></div>
    <div class="pRow">
    ${!t?`<div class="idleCover" role="img" aria-label="Sin reproducir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>`
-     :a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
+     :a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
    <button class="pinfo" onclick="if(currentId){lyricsWanted=true;maybeOpenLyrics(trackById(currentId))}"><div class="pt">${esc(t?t.title:"Sin reproducir")}${t?vbadge(t):""}</div><div class="pa">${esc(t?(t.artist||(a&&a.artist)||""):"Elige una canción")}</div></button>
    <div class="controls">
     <button class="stroke ${shuffle?"on":""}" onclick="shuffle=!shuffle;renderPlayer()" aria-label="Aleatorio"><svg viewBox="0 0 24 24"><path d="M3 7h4l10 10h4m0 0-3-3m3 3-3 3M3 17h4l2.5-2.5M13.5 9.5 17 6h4m0 0-3-3m3 3-3 3"/></svg></button>
@@ -673,13 +683,13 @@ function maybeOpenLyrics(t){const ly=t&&lyricOf(t.id);
   if(ly&&(ly.lines||[]).length)openLyrics();else $("#lyricsPanel").hidden=true}
 function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||!ly||!(ly.lines||[]).length)return;
   const a=albumById(t.albumId),p=$("#lyricsPanel");p.hidden=false;
-  p.innerHTML=`<div class="lyricsBg">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}"></div>`}</div><div class="lyricsShade"></div>
+  p.innerHTML=`<div class="lyricsBg">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}"></div>`}</div><div class="lyricsShade"></div>
    <div class="lyricsCol">
    <div class="lyricsTop">
     <button class="down" onclick="closeLyrics()" aria-label="Bajar letra"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
     <div class="alb">${esc(a?a.title:"")}</div>
-    <button class="lyEdit" onclick="editLyrics()">Editar</button></div>
-   <div class="lyricsHead">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
+</div>
+   <div class="lyricsHead">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
     <div class="m"><div class="t">${esc(t.title)}${vbadge(t)}</div><div class="a">${esc(t.artist||(a&&a.artist)||"")}</div></div></div>
    <div class="lyrics" id="lyricsScroll"><div class="lyricsLines">
    ${ly.lines.map((l,i)=>`<button class="lyric" data-i="${i}" data-t="${l.t}" onclick="audio.currentTime=${Number(l.t)||0};audio.play()">${esc(l.text)}</button>`).join("")}

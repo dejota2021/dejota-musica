@@ -1,14 +1,32 @@
-
-// Shim GitHub Pages: sin /api. Datos snapshot + Drive directo.
+// Shim GitHub Pages: sin /api. Datos snapshot del espejo + Drive directo.
+// Audio: descarga directa de Drive (Range 206), cero bytes por hosting.
+// Portadas: miniatura liviana de Drive (w512), no el JPG completo.
 (function(){
 var D=window.__DATA||{};
 var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=download&confirm=t";
 window.__audioSrc=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
-window.__coverSrc=function(key){var f=(D.covers||{})[String(key)];return f?drive(f):__fallbackCover};
+window.__coverSrc=function(key){var f=(D.covers||{})[String(key)];
+  return f?"https://drive.google.com/thumbnail?id="+encodeURIComponent(f)+"&sz=w512":__fallbackCover};
 function json(obj,status){return new Response(JSON.stringify(obj),{status:status||200,headers:{"Content-Type":"application/json"}})}
-function notasLocal(){try{var v=JSON.parse(localStorage.getItem("musica_notas")||"null");if(Array.isArray(v))return v}catch(e){}return (D.notas||[]).slice()}
-function saveNotas(n){try{localStorage.setItem("musica_notas",JSON.stringify(n))}catch(e){}}
+/* Notas: la base es siempre el espejo fresco (lo borrado en el espacio
+   desaparece y nunca se reincorpora); en este navegador solo se guarda
+   el diff local: añadidas aquí, checks y borradas aquí. */
+var NKEY="musica_notas_diff_v2";
+function notaDiff(){try{var v=JSON.parse(localStorage.getItem(NKEY)||"null");
+  if(v&&typeof v==="object")return{added:Array.isArray(v.added)?v.added:[],
+    done:v.done||{},deleted:Array.isArray(v.deleted)?v.deleted:[]}}catch(e){}
+  return{added:[],done:{},deleted:[]}}
+function saveDiff(d){try{localStorage.setItem(NKEY,JSON.stringify(d))}catch(e){}}
+function notasLocal(){
+  var d=notaDiff(),del={},out=[];
+  d.deleted.forEach(function(id){del[String(id)]=1});
+  (D.notas||[]).forEach(function(n){if(del[String(n.id)])return;
+    var c=Object.assign({},n);
+    if(Object.prototype.hasOwnProperty.call(d.done,String(n.id)))c.done=!!d.done[String(n.id)];
+    out.push(c)});
+  d.added.forEach(function(n){if(!del[String(n.id)])out.push(Object.assign({},n))});
+  return out}
 var realFetch=window.fetch.bind(window);
 window.fetch=function(input,opts){
   var url=typeof input==="string"?input:(input&&input.url)||"";
@@ -26,13 +44,19 @@ window.fetch=function(input,opts){
       if(method==="GET")return Promise.resolve(json({library:D.library,lyrics:D.lyrics||{tracks:[]},notas:notasLocal()}));
       return Promise.resolve(json({ok:true}));
     case "/api/notas":{
-      var notes=notasLocal();
       if(method!=="GET"&&body){
-        if(body.action==="add"||body.text){notes.push({id:"n"+Date.now(),trackId:body.trackId,author:body.author||"",text:body.text||"",done:false,createdAt:Date.now()})}
-        else if(body.action==="toggle"||body.id&&body.done!==undefined){notes=notes.map(n=>String(n.id)===String(body.id)?Object.assign({},n,{done:!!body.done}):n)}
-        else if(body.action==="delete"||body.id){notes=notes.filter(n=>String(n.id)!==String(body.id))}
-        saveNotas(notes);}
-      return Promise.resolve(json({ok:true,notes:notes}));}
+        var d=notaDiff(),op=body.op||body.action||"";
+        if(op==="add"||body.text){d.added.push({id:"n"+Date.now(),trackId:body.trackId,
+          author:body.author||"",text:body.text||"",done:false,createdAt:Date.now()})}
+        else if(op==="toggle"||body.id&&body.done!==undefined){
+          var i=d.added.findIndex(function(n){return String(n.id)===String(body.id)});
+          if(i>=0)d.added[i].done=!!body.done;else d.done[String(body.id)]=!!body.done}
+        else if(op==="delete"||body.id){
+          d.added=d.added.filter(function(n){return String(n.id)!==String(body.id)});
+          if(d.deleted.indexOf(String(body.id))<0)d.deleted.push(String(body.id));
+          delete d.done[String(body.id)]}
+        saveDiff(d);}
+      return Promise.resolve(json({ok:true,notes:notasLocal()}));}
     case "/api/actividad":
       if(method==="GET")return Promise.resolve(json({events:[],enlaces:[]}));
       return Promise.resolve(json({ok:true}));
