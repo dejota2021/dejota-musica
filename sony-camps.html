@@ -354,7 +354,7 @@ body.lyrics-lock .idleCover{display:none}
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="notesRoot"></div>
-<audio id="audio" preload="auto"></audio>
+<audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <script src="data.js"></script><script src="shim.js"></script>
 <script>
 // Álbum en vivo: almacén propio Vercel Blob (api/album),
@@ -387,6 +387,17 @@ let ALBUM=IS_SONY?{title:"SONY CAMPS",artist:"Dejota",cover:window.__coverSrc(3)
                  :{title:"2027 mood",artist:"Dejota",cover:"assets/portada.jpg"};
 const $=id=>document.getElementById(id);
 const audio=$("audio");
+/* Drive manda CORP same-site: sin CORS el <audio> cross-site queda bloqueado
+   (no suena nada). crossOrigin=anonymous + export=media lo resuelve; si aun
+   asi falla, respaldo: fetch CORS (ACAO *) -> blob -> objectURL. */
+audio.crossOrigin="anonymous";
+let __blobRetryFor="";
+audio.addEventListener("error",()=>{const src=audio.dataset.src;
+  if(!src||__blobRetryFor===src||audio.src.startsWith("blob:"))return;
+  __blobRetryFor=src;
+  fetch(src).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()})
+    .then(b=>{audio.src=URL.createObjectURL(b);audio.play().catch(()=>{})})
+    .catch(()=>{})});
 let visitor="";
 // PIN con el que se entró (solo en memoria, nunca guardado): autoriza
 // leer y dejar anotaciones con check en cada canción (/api/notas).
@@ -591,7 +602,7 @@ function trackRow(t,i,n){
     const known=durCache[t.id||t.title];
     if(known){const el=b.querySelector(".d");if(el)el.textContent=fmt(known)}
     else{
-      const probe=new Audio();probe.preload="metadata";
+      const probe=new Audio();probe.crossOrigin="anonymous";probe.preload="metadata";
       probe.src=streamSrc(t);
       probe.onloadedmetadata=()=>{if(isFinite(probe.duration)&&probe.duration>0){durCache[t.id||t.title]=probe.duration;const el=$("dur"+i);if(el)el.textContent=fmt(probe.duration)}};
     }

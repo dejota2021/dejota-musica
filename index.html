@@ -345,7 +345,7 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 <div class="player" id="player" hidden></div>
 <div id="modalRoot"></div>
 <div class="toast" id="toast"></div>
-<audio id="audio" preload="auto"></audio>
+<audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <input type="file" id="coverInput" accept="image/*" hidden>
 <script src="data.js"></script><script src="shim.js"></script>
 <script>
@@ -355,6 +355,17 @@ const fmt=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+":"+String(
 let PIN="", lib=null, lyrics={tracks:[]}, notas=[], view={name:"home"}, queue=[], qIndex=-1, currentId=null, queueSource=null;
 let shuffle=false, repeat=false, followAlbum=true, lyricsWanted=false;
 const audio=$("#audio");
+/* Drive manda CORP same-site: sin CORS el <audio> cross-site queda bloqueado
+   (no suena nada). crossOrigin=anonymous + export=media lo resuelve; si aun
+   asi falla, respaldo: fetch CORS (ACAO *) -> blob -> objectURL. */
+audio.crossOrigin="anonymous";
+let __blobRetryFor="";
+audio.addEventListener("error",()=>{const src=audio.dataset.src;
+  if(!src||__blobRetryFor===src||audio.src.startsWith("blob:"))return;
+  __blobRetryFor=src;
+  fetch(src).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()})
+    .then(b=>{audio.src=URL.createObjectURL(b);audio.play().catch(()=>{})})
+    .catch(()=>{})});
 
 const albumById=id=>lib&&lib.albums.find(a=>String(a.id)===String(id));
 const trackById=id=>lib&&lib.tracks.find(t=>String(t.id)===String(id));

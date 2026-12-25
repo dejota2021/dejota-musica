@@ -1,9 +1,12 @@
 // Shim GitHub Pages: sin /api. Datos snapshot del espejo + Drive directo.
-// Audio: descarga directa de Drive (Range 206), cero bytes por hosting.
+// Audio: Drive directo export=media (inline, Range 206), cero bytes por hosting.
+// OJO: Drive manda CORP same-site + attachment con export=download: el <audio>
+// cross-site sin CORS queda bloqueado y no suena. Por eso export=media y
+// crossorigin=anonymous en el <audio> (ACAO * de Drive lo permite).
 // Portadas: miniatura liviana de Drive (w512), no el JPG completo.
 (function(){
 var D=window.__DATA||{};
-var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=download&confirm=t";
+var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=media";
 window.__audioSrc=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
 window.__coverSrc=function(key){var f=(D.covers||{})[String(key)];
