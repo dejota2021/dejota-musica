@@ -67,6 +67,27 @@ async function saveLibrary(input, source, force) {
   if (!lib.albums.length && !lib.tracks.length && (prev.albums.length || prev.tracks.length) && !force) {
     return { kept: "biblioteca_no_vacia", library: prev };
   }
+  // Candado anti-parcial (25 dic 2026: play.dejota.art quedó con 2 y luego
+  // 1 álbum porque una publicación parcial/vacía del espacio pisó la
+  // biblioteca completa y el espejo la propagó): si la biblioteca entrante
+  // trae menos álbumes que la publicada, los álbumes que faltan se
+  // conservan con sus canciones y playlists. Borrar un álbum entero
+  // exige forceEmpty explícito.
+  if (!force && prev.albums.length > lib.albums.length) {
+    const have = new Set(lib.albums.map(a => String(a.id)));
+    const missing = prev.albums.filter(a => !have.has(String(a.id)));
+    if (missing.length) {
+      const missingIds = new Set(missing.map(a => String(a.id)));
+      lib.albums = lib.albums.concat(missing)
+        .sort((a, b) => (a.position || 0) - (b.position || 0));
+      const haveTracks = new Set(lib.tracks.map(t => String(t.id)));
+      lib.tracks = lib.tracks.concat(prev.tracks.filter(t =>
+        missingIds.has(String(t.albumId)) && !haveTracks.has(String(t.id))));
+      const haveLists = new Set(lib.playlists.map(p => String(p.id)));
+      lib.playlists = lib.playlists.concat(prev.playlists.filter(p =>
+        missingIds.has(String(p.albumId)) && !haveLists.has(String(p.id))));
+    }
+  }
   // Foto al instante (24 dic 2026): un coverKey mas nuevo ya publicado
   // (cambio de portada en espacio o web) nunca lo revierte una
   // sincronizacion que traiga el viejo.
