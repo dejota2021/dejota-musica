@@ -1,25 +1,48 @@
-// Shim GitHub Pages: sin /api. Datos snapshot del espejo + Drive directo.
-// Audio: Drive directo export=media (inline, Range 206), cero bytes por hosting.
-// OJO: Drive manda CORP same-site + attachment con export=download: el <audio>
-// cross-site sin CORS queda bloqueado y no suena. Por eso export=media y
-// crossorigin=anonymous en el <audio> (ACAO * de Drive lo permite).
-// Portadas: miniatura liviana de Drive (w512), no el JPG completo.
+// Shim página música: snapshot data.js (espejo) + backend vivo instantáneo.
+// Vivo: https://dejota-musica.vercel.app/api (JSON liviano, CORS abierto,
+// mismo PIN de siempre capturado de las llamadas de la propia página).
+// Sondeo cada 3 s solo con la pestaña visible: si cambió biblioteca
+// (orden, fotos coverKey, canciones nuevas/borradas), notas/comentarios
+// con check o letras, se actualiza D y se dispara "musica-data"; la
+// página re-renderiza sin tocar el <audio> (no corta la reproducción).
+// Si el vivo falla o viene vacío/viejo, se sigue con data.js tal cual.
+// Audio NUNCA por Vercel: m4a ligero del propio origen (GitHub Pages);
+// en origen vercel.app, Drive directo; /api/audio solo redirige 302 a
+// GitHub Pages. Portadas: miniatura Drive; si el coverKey vivo es más
+// nuevo que el del espejo, /api/cover?v=coverKey (imagen liviana,
+// caché immutable) para que la foto cambie al instante.
 (function(){
 var D=window.__DATA||{};
+var LIVE="https://dejota-musica.vercel.app";
+var realFetch=window.fetch.bind(window);
 var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=media";
-/* Audio ligero AAC en la propia repo (mismo origen, CDN de GitHub Pages):
-   arranque tipo Spotify, sin CORP de Drive y cero Usage de Vercel.
-   Drive queda solo como respaldo si falta el archivo local. */
 var __base=(function(){try{return new URL(".",document.currentScript.src).href}catch(e){return ""}})();
-window.__audioSrc=function(id){return (D.audio||{})[String(id)]?__base+"audio/"+encodeURIComponent(id)+".m4a":""};
+var __enVercel=/\.vercel\.app$/.test(location.hostname);
+window.__audioSrc=function(id){
+  var f=(D.audio||{})[String(id)];
+  if(f)return __enVercel?drive(f):__base+"audio/"+encodeURIComponent(id)+".m4a";
+  // Canción nueva aún sin espejo: en GitHub puede ya estar el m4a;
+  // en Vercel, el 302 de /api/audio manda a GitHub Pages.
+  return __enVercel?LIVE+"/api/audio?id="+encodeURIComponent(id)
+    :__base+"audio/"+encodeURIComponent(id)+".m4a"};
 window.__audioFallback=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
-window.__coverSrc=function(key){var f=(D.covers||{})[String(key)];
-  return f?"https://drive.google.com/thumbnail?id="+encodeURIComponent(f)+"&sz=w512":__fallbackCover};
+var snapshotCoverKeys={},liveCoverKeys={};
+function coverKeysDe(lib){var m={};((lib&&lib.albums)||[]).forEach(function(a){
+  if(a&&a.id!=null&&a.coverKey)m[String(a.id)]=a.coverKey});return m}
+snapshotCoverKeys=coverKeysDe(D.library);
+window.__coverSrc=function(key){
+  var k=String(key),lv=liveCoverKeys[k];
+  if(lv&&String(lv)!==String(snapshotCoverKeys[k]||""))
+    return LIVE+"/api/cover?albumId="+encodeURIComponent(k)+"&v="+encodeURIComponent(lv);
+  var f=(D.covers||{})[k];
+  if(f)return "https://drive.google.com/thumbnail?id="+encodeURIComponent(f)+"&sz=w512";
+  if(lv)return LIVE+"/api/cover?albumId="+encodeURIComponent(k)+"&v="+encodeURIComponent(lv);
+  return __fallbackCover};
 function json(obj,status){return new Response(JSON.stringify(obj),{status:status||200,headers:{"Content-Type":"application/json"}})}
-/* Notas: la base es siempre el espejo fresco (lo borrado en el espacio
-   desaparece y nunca se reincorpora); en este navegador solo se guarda
-   el diff local: añadidas aquí, checks y borradas aquí. */
+/* Notas: la base es el espejo/vivo fresco (lo borrado desaparece y nunca
+   se reincorpora); en este navegador solo se guarda el diff local de lo
+   que no se pudo mandar al vivo: añadidas aquí, checks y borradas aquí. */
 var NKEY="musica_notas_diff_v2";
 function notaDiff(){try{var v=JSON.parse(localStorage.getItem(NKEY)||"null");
   if(v&&typeof v==="object")return{added:Array.isArray(v.added)?v.added:[],
@@ -35,50 +58,195 @@ function notasLocal(){
     out.push(c)});
   d.added.forEach(function(n){if(!del[String(n.id)])out.push(Object.assign({},n))});
   return out}
-/* Tiempo real: refresca data.js solo, sin recargar ni cortar el audio. */
+function notaLocalOp(body){
+  var d=notaDiff(),op=body.op||body.action||"";
+  if(op==="add"||body.text){d.added.push({id:"n"+Date.now(),trackId:body.trackId,
+    author:body.author||"",text:body.text||"",done:false,createdAt:Date.now()})}
+  else if(op==="toggle"||body.id&&body.done!==undefined){
+    var i=d.added.findIndex(function(n){return String(n.id)===String(body.id)});
+    if(i>=0)d.added[i].done=!!body.done;else d.done[String(body.id)]=!!body.done}
+  else if(op==="delete"||body.id){
+    d.added=d.added.filter(function(n){return String(n.id)!==String(body.id)});
+    if(d.deleted.indexOf(String(body.id))<0)d.deleted.push(String(body.id));
+    delete d.done[String(body.id)]}
+  saveDiff(d);return notasLocal()}
+/* ---------- estado vivo ---------- */
+var lastPin="",mode=null,albumSlugSeen="2027-mood",enlaceSeen="";
+var liveLibUpdatedAt=0,liveNotasUpdatedAt=0,liveAplicado=false;
+function notasMaxTs(notas){var m=0;(notas||[]).forEach(function(n){
+  m=Math.max(m,Number(n.updatedAt||n.createdAt||0))});return m}
+var baseNotasTs=notasMaxTs(D.notas);
+function libSig(lib){if(!lib)return"";
+  return JSON.stringify({a:lib.albums||[],t:lib.tracks||[],p:lib.playlists||[]})}
+var __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+function quizaDespachar(){
+  var sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+  if(sig!==__sig){__sig=sig;window.__DATA=D;
+    document.dispatchEvent(new Event("musica-data"));return true}
+  return false}
+function aplicarNotas(notas,updatedAt){
+  if(!Array.isArray(notas))return;
+  var ts=Number(updatedAt||0);
+  // Almacén vivo vacío/viejo no pisa el espejo: solo manda si su documento
+  // es al menos tan nuevo como la nota más nueva del snapshot.
+  if(ts&&ts<baseNotasTs)return;
+  if(!ts&&liveAplicado)return;
+  if(!ts&&!(notas.length)&&baseNotasTs)return;
+  D.notas=notas;
+  if(ts){liveNotasUpdatedAt=Math.max(liveNotasUpdatedAt,ts);baseNotasTs=Math.max(baseNotasTs,ts)}
+  liveAplicado=true}
+function aplicarEspacio(d){
+  if(!d||typeof d!=="object")return;
+  var lib=d.library;
+  if(lib&&((lib.albums||[]).length||(lib.tracks||[]).length)){
+    var upd=Number(lib.updatedAt||0),cur=Number((D.library||{}).updatedAt||0);
+    if(upd>=cur||libSig(lib)===libSig(D.library)){
+      // updatedAt monótono para que la página detecte el cambio y
+      // re-renderice aunque el reloj del servidor venga igual.
+      if(libSig(lib)!==libSig(D.library)&&upd<=cur)lib=Object.assign({},lib,{updatedAt:cur+1});
+      D.library=lib;liveLibUpdatedAt=Math.max(liveLibUpdatedAt,upd);
+      liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(lib));
+      liveAplicado=true}}
+  if(d.lyrics&&Array.isArray(d.lyrics.tracks)&&
+     (d.lyrics.tracks.length||!((D.lyrics||{}).tracks||[]).length))D.lyrics=d.lyrics;
+  aplicarNotas(d.notas,d.notasUpdatedAt);
+  quizaDespachar()}
+function aplicarAlbum(slug,album){
+  if(!album||!Array.isArray(album.tracks))return;
+  if(!(album.tracks.length)&&((D.albums||{})[slug]||{}).tracks&&D.albums[slug].tracks.length)return;
+  D.albums=D.albums||{};D.albums[slug]=album;
+  if(album.coverAlbumId!=null&&album.coverKey)
+    liveCoverKeys[String(album.coverAlbumId)]=album.coverKey;
+  liveAplicado=true;quizaDespachar()}
+var sondeando=false;
+function sondearVivo(){
+  if(document.hidden||sondeando||!mode)return;
+  sondeando=true;
+  var cab=lastPin?{"x-pin":lastPin}:{};
+  var fin=function(){sondeando=false};
+  if(mode==="espacio"){
+    if(!lastPin)return fin();
+    realFetch(LIVE+"/api/espacio",{headers:cab,cache:"no-store"})
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(d){if(d)aplicarEspacio(d)})
+      .catch(function(){}).then(fin,fin);
+  }else{ // album público + notas con PIN
+    var q=enlaceSeen?"enlace="+encodeURIComponent(enlaceSeen)
+      :"album="+encodeURIComponent(albumSlugSeen);
+    var jobs=[realFetch(LIVE+"/api/album?"+q,{cache:"no-store"})
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(a){if(a&&!enlaceSeen)aplicarAlbum(albumSlugSeen,a);
+        else if(a){D.__enlaceAlbum=a;liveAplicado=true;quizaDespachar()}})
+      .catch(function(){})];
+    if(lastPin)jobs.push(realFetch(LIVE+"/api/notas"+(enlaceSeen?"?enlace="+encodeURIComponent(enlaceSeen):""),
+        {headers:cab,cache:"no-store"})
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(j){if(j)aplicarNotas(j.notes,j.notasUpdatedAt),quizaDespachar()})
+      .catch(function(){}));
+    Promise.all(jobs).then(fin,fin);
+  }}
+window.__pollLive=sondearVivo;
+setInterval(sondearVivo,3000);
+/* Tiempo real espejo: refresca data.js solo, sin recargar ni cortar el
+   audio. Lo vivo más nuevo que el snapshot se conserva encima. */
 var __dataSig=JSON.stringify(D);
 window.__pollData=function(){
   if(document.hidden)return;
-  fetch(__base+"data.js?t="+Date.now(),{cache:"no-store"})
+  realFetch(__base+"data.js?t="+Date.now(),{cache:"no-store"})
     .then(function(r){return r.ok?r.text():""})
     .then(function(t){
       var m=t.match(/^window\.__DATA=([\s\S]*);?\s*$/);if(!m)return;
       var nd;try{nd=JSON.parse(m[1].replace(/;$/,""))}catch(e){return}
       var sig=JSON.stringify(nd);
-      if(sig!==__dataSig){__dataSig=sig;D=nd;window.__DATA=nd;
-        document.dispatchEvent(new Event("musica-data"))}
+      if(sig===__dataSig)return;
+      __dataSig=sig;
+      snapshotCoverKeys=coverKeysDe(nd.library);
+      var libViva=D.library,notasVivas=D.notas,lyricsVivas=D.lyrics;
+      D=nd;
+      if(liveAplicado&&liveLibUpdatedAt>Number((nd.library||{}).updatedAt||0))D.library=libViva;
+      if(liveAplicado&&liveNotasUpdatedAt>=notasMaxTs(nd.notas))D.notas=notasVivas;
+      else baseNotasTs=Math.max(baseNotasTs,notasMaxTs(nd.notas));
+      if(liveAplicado&&((lyricsVivas||{}).tracks||[]).length>
+         ((nd.lyrics||{}).tracks||[]).length)D.lyrics=lyricsVivas;
+      window.__DATA=D;quizaDespachar();
     }).catch(function(){})};
 setInterval(window.__pollData,20000);
-document.addEventListener("visibilitychange",function(){if(!document.hidden)window.__pollData()});
-var realFetch=window.fetch.bind(window);
+document.addEventListener("visibilitychange",function(){
+  if(!document.hidden){sondearVivo();window.__pollData()}});
+function pinDe(opts){
+  try{var h=opts&&opts.headers;if(!h)return"";
+    if(typeof h.get==="function")return h.get("x-pin")||"";
+    if(Array.isArray(h)){for(var i=0;i<h.length;i++)
+      if(String(h[i][0]).toLowerCase()==="x-pin")return h[i][1]}
+    return h["x-pin"]||h["X-Pin"]||""}catch(e){return""}}
+function tipoDe(opts){
+  try{var h=opts&&opts.headers;if(!h)return"application/json";
+    if(typeof h.get==="function")return h.get("Content-Type")||"application/json";
+    return h["Content-Type"]||h["content-type"]||"application/json"}
+  catch(e){return"application/json"}}
 window.fetch=function(input,opts){
   var url=typeof input==="string"?input:(input&&input.url)||"";
   var u;try{u=new URL(url,location.origin)}catch(e){return realFetch(input,opts)}
   if(u.origin!==location.origin||!u.pathname.startsWith("/api/"))return realFetch(input,opts);
   var method=((opts&&opts.method)||"GET").toUpperCase();
-  var body=null;try{body=opts&&opts.body?JSON.parse(opts.body):null}catch(e){}
+  var pin=pinDe(opts);if(pin)lastPin=pin;
+  var body=null;try{body=opts&&opts.body&&typeof opts.body==="string"?JSON.parse(opts.body):null}catch(e){}
   switch(u.pathname){
+    case "/api/espacio":{
+      mode="espacio";
+      if(method==="GET"){
+        sondearVivo();
+        return Promise.resolve(json({library:D.library,lyrics:D.lyrics||{tracks:[]},
+          notas:notasLocal(),notasUpdatedAt:liveNotasUpdatedAt}))}
+      // Escritura (biblioteca, letra, reproduciendo, foto): al vivo con
+      // el PIN de la página; si el vivo no responde, ok local como antes.
+      return realFetch(LIVE+"/api/espacio"+u.search,{method:"POST",
+          headers:{"x-pin":pin||lastPin,"Content-Type":tipoDe(opts)},
+          body:opts&&opts.body})
+        .then(function(r){return r.json().catch(function(){return{}}).then(function(j){
+          if(r.ok){
+            if(body&&body.action==="library"&&body.library){
+              D.library=Object.assign({},body.library,{updatedAt:j.updatedAt||Date.now()});
+              liveLibUpdatedAt=Math.max(liveLibUpdatedAt,Number(j.updatedAt||0));
+              liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(D.library));
+              __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}})}
+            return json(j,200)}
+          if(r.status===403||r.status===401)return json(j,r.status);
+          return json({ok:true})})})
+        .catch(function(){return json({ok:true})});}
     case "/api/album":{
-      if(u.searchParams.get("enlace"))return Promise.resolve(json({error:"enlace_no_existe"},404));
-      var slug=u.searchParams.get("album")==="sony-camps"?"sony-camps":"2027-mood";
-      return Promise.resolve(json(D.albums[slug]));}
+      if(mode!=="espacio")mode="album";
+      var enlace=u.searchParams.get("enlace");
+      if(enlace){enlaceSeen=enlace;
+        return realFetch(LIVE+"/api/album?enlace="+encodeURIComponent(enlace),{cache:"no-store"})
+          .then(function(r){return r.ok?r.json():null})
+          .then(function(a){return a?json(a):json({error:"enlace_no_existe"},404)})
+          .catch(function(){return json({error:"enlace_no_existe"},404)})}
+      albumSlugSeen=u.searchParams.get("album")==="sony-camps"?"sony-camps":"2027-mood";
+      sondearVivo();
+      return Promise.resolve(json((D.albums||{})[albumSlugSeen]||{tracks:[]}));}
     case "/api/lyrics":return Promise.resolve(json(D.lyrics||{tracks:[]}));
-    case "/api/espacio":
-      if(method==="GET")return Promise.resolve(json({library:D.library,lyrics:D.lyrics||{tracks:[]},notas:notasLocal()}));
-      return Promise.resolve(json({ok:true}));
     case "/api/notas":{
-      if(method!=="GET"&&body){
-        var d=notaDiff(),op=body.op||body.action||"";
-        if(op==="add"||body.text){d.added.push({id:"n"+Date.now(),trackId:body.trackId,
-          author:body.author||"",text:body.text||"",done:false,createdAt:Date.now()})}
-        else if(op==="toggle"||body.id&&body.done!==undefined){
-          var i=d.added.findIndex(function(n){return String(n.id)===String(body.id)});
-          if(i>=0)d.added[i].done=!!body.done;else d.done[String(body.id)]=!!body.done}
-        else if(op==="delete"||body.id){
-          d.added=d.added.filter(function(n){return String(n.id)!==String(body.id)});
-          if(d.deleted.indexOf(String(body.id))<0)d.deleted.push(String(body.id));
-          delete d.done[String(body.id)]}
-        saveDiff(d);}
+      if(method==="GET"){
+        if(mode!=="espacio"){mode="album";
+          if(u.searchParams.get("enlace"))enlaceSeen=u.searchParams.get("enlace")}
+        sondearVivo();
+        return Promise.resolve(json({ok:true,notes:notasLocal()}))}
+      if(body){
+        var esLocal=body.id&&notaDiff().added.some(function(n){
+          return String(n.id)===String(body.id)});
+        if(esLocal)return Promise.resolve(json({ok:true,notes:notaLocalOp(body)}));
+        // Comentario/check al vivo al instante; sin vivo, diff local.
+        return realFetch(LIVE+"/api/notas"+u.search,{method:"POST",
+            headers:{"x-pin":pin||lastPin,"Content-Type":"application/json"},
+            body:JSON.stringify(body)})
+          .then(function(r){return r.json().catch(function(){return{}}).then(function(j){
+            if(r.ok&&Array.isArray(j.notes)){D.notas=j.notes;liveAplicado=true;
+              __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+              return json({ok:true,notes:notasLocal()})}
+            if(r.status===400||r.status===401)return json(j,r.status);
+            return json({ok:true,notes:notaLocalOp(body)})})})
+          .catch(function(){return json({ok:true,notes:notaLocalOp(body)})});}
       return Promise.resolve(json({ok:true,notes:notasLocal()}));}
     case "/api/actividad":
       if(method==="GET")return Promise.resolve(json({events:[],enlaces:[]}));
