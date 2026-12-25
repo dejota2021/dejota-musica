@@ -9,7 +9,7 @@ audio y portadas directos de Drive (dejotamac, carpeta musica.dejota.art),
 letras conservadas (nunca se borra una letra lista por una lectura vacía).
 Si data.js cambió, lo sube a GitHub main; sin cambios, sin commit.
 Ningún audio pasa por Vercel: la página solo sirve HTML/JS liviano."""
-import fcntl, hashlib, json, os, re, subprocess, sys
+import fcntl, hashlib, json, os, re, subprocess, sys, time
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SNAP = os.path.join(BASE, "tools", ".estado", "espacio.json")
@@ -144,7 +144,14 @@ def main():
     notas = [n for n in (snap.get("notas") or cur.get("notas") or [])
              if str(n.get("trackId")) in live]
 
-    data = {"library": library,
+    # Sello de cambio para que la página refresque sola (poll): solo avanza
+    # si el contenido cambió, para no commitear en cada corrida.
+    _sig = hashlib.sha256(json.dumps(
+        [library, notas, audio, covers], ensure_ascii=False,
+        sort_keys=True).encode()).hexdigest()
+    _old = (cur.get("library") or {}).get("updatedAt") or 0
+    library["updatedAt"] = _old if cur.get("_sig") == _sig else int(time.time() * 1000)
+    data = {"_sig": _sig, "library": library,
             "albums": {"2027-mood": album_view("2027-mood", main_alb),
                        "sony-camps": album_view("sony-camps", sony_alb)},
             "lyrics": {"tracks": [lyr[k] for k in sorted(lyr, key=int)]},

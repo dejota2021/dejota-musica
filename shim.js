@@ -35,6 +35,21 @@ function notasLocal(){
     out.push(c)});
   d.added.forEach(function(n){if(!del[String(n.id)])out.push(Object.assign({},n))});
   return out}
+/* Tiempo real: refresca data.js solo, sin recargar ni cortar el audio. */
+var __dataSig=JSON.stringify(D);
+window.__pollData=function(){
+  if(document.hidden)return;
+  fetch(__base+"data.js?t="+Date.now(),{cache:"no-store"})
+    .then(function(r){return r.ok?r.text():""})
+    .then(function(t){
+      var m=t.match(/^window\.__DATA=([\s\S]*);?\s*$/);if(!m)return;
+      var nd;try{nd=JSON.parse(m[1].replace(/;$/,""))}catch(e){return}
+      var sig=JSON.stringify(nd);
+      if(sig!==__dataSig){__dataSig=sig;D=nd;window.__DATA=nd;
+        document.dispatchEvent(new Event("musica-data"))}
+    }).catch(function(){})};
+setInterval(window.__pollData,20000);
+document.addEventListener("visibilitychange",function(){if(!document.hidden)window.__pollData()});
 var realFetch=window.fetch.bind(window);
 window.fetch=function(input,opts){
   var url=typeof input==="string"?input:(input&&input.url)||"";

@@ -436,6 +436,8 @@ async function poll(){if(document.hidden||!lib)return;
     else{lyrics=d.lyrics||lyrics;
       if(notasSig!==JSON.stringify(notas)){notas=d.notas||[];render()}}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
+setInterval(poll,15000);
+document.addEventListener("musica-data",()=>poll());
 /* ---------- vistas ---------- */
 function sortedAlbums(){return [...lib.albums].sort((a,b)=>(a.position||0)-(b.position||0))}
 function albumTracks(id){return lib.tracks.filter(t=>String(t.albumId)===String(id)).sort((a,b)=>(a.position||0)-(b.position||0))}

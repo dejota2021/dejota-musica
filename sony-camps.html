@@ -799,6 +799,8 @@ async function albumLoop(){
 }
 albumLoop();loadLyrics();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadAlbum();loadLyrics();loadNotas()}});
+setInterval(()=>{if(!document.hidden&&PIN){loadAlbum();loadLyrics();loadNotas()}},15000);
+document.addEventListener("musica-data",()=>{if(PIN){loadAlbum();loadLyrics();loadNotas()}});
 window.addEventListener("focus",()=>{loadAlbum();loadLyrics();loadNotas()});
 
 function setMedia(t){
