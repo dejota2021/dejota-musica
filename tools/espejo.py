@@ -154,7 +154,10 @@ def main():
                 ((snap.get("lyrics") or {}).get("tracks") or [])):
         for lt in src:
             if str(lt.get("id")) in live and lt.get("lines"):
-                lyr[str(lt["id"])] = lt
+                # Normalizar progress: la doble copia alternaba 100/None
+                # y el espejo commiteaba cada ~15 s quemando despliegues
+                # Vercel (100/día, 25 dic 2026).
+                lyr[str(lt["id"])] = {**lt, "progress": 100}
     # Notas fusionadas por id (25 dic 2026): el backend leía vacío por
     # cuota y el espejo conservaba la foto vieja sin las notas nuevas
     # del espacio (Mora) ni checks; gana updatedAt mayor, tumba en empate.

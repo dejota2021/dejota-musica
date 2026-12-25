@@ -74,7 +74,12 @@ module.exports = async (req, res) => {
       const meta = await Promise.resolve().then(() => getMeta(c.path, 2000)).catch(() => null);
       if (meta && meta.size > 0) {
         const signed = await Promise.resolve().then(() => sbSignedUrl(c.path, 3600)).catch(() => null);
-        if (signed) {
+        // Firmar no prueba que Supabase deje leer (cuota de lectura,
+        // 25 dic 2026): sondear 1 byte; si no responde, getRaw cae a
+        // la copia Firestore en vez de redirigir a un error.
+        const signedOk = signed && await fetch(signed, { headers: { Range: "bytes=0-0" } })
+          .then(r => r.ok || r.status === 206).catch(() => false);
+        if (signed && signedOk) {
           res.statusCode = 302;
           res.setHeader("Location", signed);
           res.setHeader("Cache-Control", "private, max-age=60");
