@@ -19,12 +19,12 @@ var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURICompo
 var __base=(function(){try{return new URL(".",document.currentScript.src).href}catch(e){return ""}})();
 var __enVercel=/\.vercel\.app$/.test(location.hostname);
 window.__audioSrc=function(id){
-  var f=(D.audio||{})[String(id)];
-  if(f)return __enVercel?drive(f):__base+"audio/"+encodeURIComponent(id)+".m4a";
-  // Canción nueva aún sin espejo: en GitHub puede ya estar el m4a;
-  // en Vercel, el 302 de /api/audio manda a GitHub Pages.
-  return __enVercel?LIVE+"/api/audio?id="+encodeURIComponent(id)
-    :__base+"audio/"+encodeURIComponent(id)+".m4a"};
+  // Audio SIEMPRE desde GitHub Pages (gratis, sin Usage): en Vercel el
+  // m4a no existe (.vercelignore) y Drive directo lo bloquea el navegador
+  // (CORP same-site: «no suena nada», 25 dic). Drive queda solo de respaldo.
+  if(__enVercel)return "https://dejota2021.github.io/dejota-musica/audio/"+
+    encodeURIComponent(id)+".m4a";
+  return __base+"audio/"+encodeURIComponent(id)+".m4a"};
 window.__audioFallback=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
 var snapshotCoverKeys={},liveCoverKeys={};
