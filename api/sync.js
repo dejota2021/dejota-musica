@@ -1,0 +1,265 @@
+// Sincronización espacio Playlist / herramientas -> almacén propio.
+// Todo exige Authorization: Bearer <SYNC_SECRET> (env del proyecto).
+// JSON: {action:"album"|"lyrics"|"lyricsEntry"|"cola"|"biblioteca"|
+//        "reproduciendo"|"delete"|"estado", ...}
+// Binario: POST /api/sync?kind=audio|light|cover|letrasTemp&id=&size=&mime=
+const { readJson, writeJson, putRaw, getRaw, delPaths, readBody, readJsonBody, syncOk, sendJson, ALBUM_SLUGS, albumSlug, albumPath, coverPath, corsPreflight } = require("./_store");
+const { Readable } = require("stream");
+const { getLibrary, saveLibrary } = require("./_library");
+const { getLinks, publicLink, saveLink, deactivateLink } = require("./_enlaces");
+const { getNotasDoc, mergeAndSave } = require("./_notas");
+module.exports.config = { api: { bodyParser: false } };
+
+// Anota la ligera en el álbum web que contenga la canción (2027 mood o
+// SONY CAMPS), para que /api/audio la sirva.
+async function annotateLight(id, size, path, len, url) {
+  for (const slug of ALBUM_SLUGS) {
+    const album = await readJson(albumPath(slug), 0);
+    if (!album || !album.tracks) continue;
+    const t = album.tracks.find(x => String(x.id) === String(id));
+    if (t) {
+      t.lightPath = path; t.lightSrcSizeBytes = Number(size); t.lightSizeBytes = len; if (url) t.lightUrl = url;
+      await writeJson(albumPath(slug), album);
+      return slug;
+    }
+  }
+  const lib = await getLibrary().catch(() => null);
+  const lt = lib && lib.tracks.find(x => String(x.id) === String(id));
+  if (lt) { lt.lightPath = path; lt.lightSrcSizeBytes = Number(size); lt.lightSizeBytes = len; if (url) lt.lightUrl = url;
+    await saveLibrary(lib, lib.source || "espacio"); return "library"; }
+  return null;
+}
+
+module.exports = async (req, res) => {
+  if (corsPreflight(req, res)) return;
+  try {
+    if (!syncOk(req)) return sendJson(res, 401, { error: "no_autorizado" });
+    const url = new URL(req.url, "https://musica.dejota.art");
+    const kind = url.searchParams.get("kind");
+    if (kind) {
+      const id = (url.searchParams.get("id") || "").replace(/[^A-Za-z0-9_-]/g, "");
+      const size = url.searchParams.get("size") || "";
+      if (req.method === "GET" && kind === "raw") {
+        // Descarga autenticada de un objeto del almacén (migración a Drive).
+        const path = (url.searchParams.get("path") || "");
+        // Audio NUNCA por Vercel (25 dic 2026): ni siquiera autenticado.
+        // El audio vive en GitHub Pages (audio/<id>.m4a) y Drive.
+        if (/^(audio|light)\//.test(path))
+          return sendJson(res, 403, { error: "audio_fuera_de_vercel" });
+        if (!/^(cover(-[A-Za-z0-9_-]+)?|mute-foto-\d+)\.jpg$/.test(path))
+          return sendJson(res, 400, { error: "path" });
+        const r = await getRaw(path);
+        if (!r || r.statusCode !== 200) { res.statusCode = r && r.statusCode !== 404 ? 502 : 404; return res.end("no"); }
+        res.setHeader("Content-Type", "application/octet-stream");
+        if (r.blob && r.blob.size) res.setHeader("Content-Length", String(r.blob.size));
+        return Readable.fromWeb(r.stream).pipe(res);
+      }
+      if (req.method === "GET" && (kind === "letrasTemp" || kind === "pending")) {
+        return sendJson(res, 403, { error: "audio_fuera_de_vercel" });
+        // eslint-disable-next-line no-unreachable
+        const r = await getRaw(kind === "pending" ? "pending/" + id + ".wav" : "letras-temp/" + id + ".bin");
+        // 404 solo si de verdad no existe; cuota/almacén caído = su 502,
+        // para que letras.py no lo confunda con «sin letrasTemp».
+        if (!r || r.statusCode !== 200) { res.statusCode = r && r.statusCode !== 404 ? 502 : 404; return res.end("no"); }
+        res.setHeader("Content-Type", "application/octet-stream");
+        return Readable.fromWeb(r.stream).pipe(res);
+      }
+      if (req.method === "DELETE") {
+        const paths = { audio: "audio/" + id + "-" + size + ".mp3", light: "light/" + id + "-" + size + ".m4a",
+          letrasTemp: "letras-temp/" + id + ".bin", pending: "pending/" + id + ".wav" }[kind];
+        if (paths) await delPaths([paths]);
+        return sendJson(res, 200, { ok: true });
+      }
+      if (kind !== "cover" && kind !== "muteFoto") {
+        req.resume(); // descartar sin guardar: cero bytes de audio en Vercel
+        return sendJson(res, 200, { ok: true, skipped: "audio_fuera_de_vercel", kind });
+      }
+      const body = await readBody(req);
+      if (!body.length) return sendJson(res, 400, { error: "sin_cuerpo" });
+      const mime = url.searchParams.get("mime") || "application/octet-stream";
+      const part = url.searchParams.get("part");
+      const path = kind === "part" ? "parts/" + id + "-" + size + "/" + part + ".bin"
+        : kind === "audio" ? "audio/" + id + "-" + size + ".mp3"
+        : kind === "light" ? "light/" + id + "-" + size + ".m4a"
+        : kind === "cover" ? (url.searchParams.get("albumId") ? "cover-" + url.searchParams.get("albumId").replace(/[^A-Za-z0-9_-]/g, "") + ".jpg" : coverPath(albumSlug(url.searchParams.get("album"))))
+        : kind === "letrasTemp" ? "letras-temp/" + id + ".bin"
+        : kind === "muteFoto" ? "mute-foto-" + id + ".jpg" : null;
+      if (!path) return sendJson(res, 400, { error: "kind" });
+      // Ligera pública: URL directa CDN con Range, sin pasar por función
+      // (reproducción lenta 23 dic: cada rango tardaba ~0,5 s por función).
+      const put = await putRaw(path, body, mime, undefined);
+      if (kind === "light") await annotateLight(id, size, path, body.length, put && put.url);
+      let coverKey = null;
+      if (kind === "cover") {
+        // Foto al instante (24 dic 2026, Dejota: «Actualizar foto espacio
+        // y web al instante que se cambie»): coverKey nuevo en la
+        // biblioteca y albumes derivados en esta misma peticion, sin
+        // esperar el ciclo de sync de Drive (60 s). La web pide la
+        // portada con v=coverKey y /api/cover sirve primero el almacen
+        // fresco, no la copia vieja de Drive.
+        const albumId = url.searchParams.get("albumId");
+        const slug = albumSlug(url.searchParams.get("album"));
+        const lib = await getLibrary().catch(() => null);
+        const album = lib && lib.albums.find(a => albumId
+          ? String(a.id) === String(albumId)
+          : (a.slug === slug || (slug === "2027-mood" && a.title === "2027 mood") ||
+             (slug === "sony-camps" && a.title === "SONY CAMPS")));
+        if (album) {
+          coverKey = Date.now();
+          album.coverKey = coverKey;
+          const { slugOf } = require("./_library");
+          const s2 = slugOf(album);
+          if (s2 && path !== coverPath(s2)) await putRaw(coverPath(s2), body, "image/jpeg");
+          if (path !== "cover-" + album.id + ".jpg")
+            await putRaw("cover-" + album.id + ".jpg", body, "image/jpeg");
+          await saveLibrary(lib, lib.source || "espacio");
+        }
+      }
+      return sendJson(res, 200, { ok: true, path, size: body.length, url: put && put.url, coverKey });
+    }
+    if (req.method === "GET") { // estado para hooks/tools
+      const [album, sonyCamps, lyrics, cola, biblioteca, reproduciendo, library, driveIndex] = await Promise.all([
+        readJson("album.json", 2000), readJson(albumPath("sony-camps"), 2000),
+        readJson("lyrics.json", 20000),
+        readJson("cola-letras.json", 20000), readJson("biblioteca-letras.json", 20000),
+        readJson("reproduciendo.json", 20000), getLibrary().catch(() => null),
+        readJson("drive-index.json", 2000).catch(() => null)]);
+      const enlaces = (await getLinks().catch(() => [])).map(publicLink);
+      const notas = await getNotasDoc().catch(() => ({ version: 1, updatedAt: 0, notes: [] }));
+      return sendJson(res, 200, { album, sonyCamps,
+        albums: { "2027-mood": album, "sony-camps": sonyCamps },
+        lyrics, cola, biblioteca, reproduciendo, library, driveIndex, enlaces, notas });
+    }
+    const b = await readJsonBody(req);
+    switch (b.action) {
+      case "album": {
+        const album = b.album || {};
+        // Multi-álbum: slug "sony-camps" -> album-sony-camps.json; sin
+        // slug (o 2027-mood) -> album.json histórico.
+        const slug = albumSlug(b.slug || album.slug);
+        album.slug = slug;
+        album.updatedAt = Date.now();
+        // Conservar ligera ya generada si la versión no cambió.
+        const prev = await readJson(albumPath(slug), 0);
+        // Candado anti-vacío (23 dic 2026 12:00, web sin música): una
+        // sincronización transitoria con tracks=[] no puede vaciar el álbum
+        // publicado ni borrar el audio. Vaciar de verdad exige forceEmpty.
+        if (!(album.tracks || []).length && prev && (prev.tracks || []).length && !b.forceEmpty) {
+          return sendJson(res, 200, { ok: true, kept: "album_no_vacio", tracks: prev.tracks.length });
+        }
+        if (prev && prev.tracks) for (const t of album.tracks || []) {
+          const p = prev.tracks.find(x => String(x.id) === String(t.id));
+          if (p && p.lightPath && Number(p.lightSrcSizeBytes) === Number(t.sizeBytes)) {
+            t.lightPath = p.lightPath; t.lightSrcSizeBytes = p.lightSrcSizeBytes; t.lightSizeBytes = p.lightSizeBytes; t.lightUrl = p.lightUrl;
+          }
+          if (!t.audioPath) t.audioPath = "audio/" + t.id + "-" + t.sizeBytes + ".mp3";
+        }
+        const changed = await writeJson(albumPath(slug), album);
+        // Borrar audio de canciones que ya no están (regla Dejota), salvo
+        // que la misma versión siga viva en el otro álbum web (movida).
+        if (prev && prev.tracks) {
+          const keep = new Set((album.tracks || []).map(t => String(t.id) + ":" + t.sizeBytes));
+          for (const other of ALBUM_SLUGS.filter(x => x !== slug)) {
+            const oa = await readJson(albumPath(other), 0);
+            for (const t of (oa && oa.tracks) || []) keep.add(String(t.id) + ":" + t.sizeBytes);
+          }
+          const gone = prev.tracks.filter(t => !keep.has(String(t.id) + ":" + t.sizeBytes));
+          const lib = await getLibrary().catch(() => null);
+          for (const t of (lib && lib.tracks) || []) keep.add(String(t.id) + ":" + t.sizeBytes);
+          const paths = [];
+          for (const t of gone) { if (t.audioPath) paths.push(t.audioPath); if (t.lightPath) paths.push(t.lightPath); }
+          if (paths.length) await delPaths(paths);
+        }
+        return sendJson(res, 200, { ok: true, changed, album: slug, tracks: (album.tracks || []).length, lists: (album.lists || []).length });
+      }
+      case "library": {
+        const r = await saveLibrary(b.library || {}, (b.library && b.library.source) || "espacio", !!b.forceEmpty);
+        return sendJson(res, 200, { ok: true, kept: r.kept || null, updatedAt: r.library.updatedAt,
+          albums: r.library.albums.length, tracks: r.library.tracks.length, gone: r.gone || 0 });
+      }
+      case "lyrics": {
+        // Fusión, nunca reemplazo ciego (23 dic 2026: el espacio tenía la
+        // letra y la web no; una publicación vacía/vieja no puede borrar
+        // letras listas ni editadas ya publicadas).
+        const cur = (await readJson("lyrics.json", 0)) || { tracks: [] };
+        for (const e of ((b.lyrics && b.lyrics.tracks) || [])) {
+          const i = cur.tracks.findIndex(t => String(t.id) === String(e.id));
+          if (i >= 0 && cur.tracks[i].edited && !e.edited) continue;
+          if (i >= 0 && (cur.tracks[i].lines || []).length && !(e.lines || []).length
+              && Number(cur.tracks[i].srcSizeBytes) === Number(e.srcSizeBytes)) continue;
+          if (i >= 0) cur.tracks[i] = e; else cur.tracks.push(e);
+        }
+        return sendJson(res, 200, { ok: true, changed: await writeJson("lyrics.json", cur) });
+      }
+      case "lyricsEntry": {
+        const cur = (await readJson("lyrics.json", 0)) || { tracks: [] };
+        const e = b.entry || {};
+        const i = cur.tracks.findIndex(t => String(t.id) === String(e.id));
+        if (i >= 0 && cur.tracks[i].edited && !e.edited) return sendJson(res, 200, { ok: true, kept: "edited" });
+        // Un progreso vacío (generando) jamás pisa una letra ya lista de
+        // la misma versión del audio.
+        if (i >= 0 && (cur.tracks[i].lines || []).length && !(e.lines || []).length
+            && Number(cur.tracks[i].srcSizeBytes) === Number(e.srcSizeBytes))
+          return sendJson(res, 200, { ok: true, kept: "letra_lista" });
+        if (i >= 0) cur.tracks[i] = e; else cur.tracks.push(e);
+        return sendJson(res, 200, { ok: true, changed: await writeJson("lyrics.json", cur) });
+      }
+      case "lyricsDelete": {
+        const cur = (await readJson("lyrics.json", 0)) || { tracks: [] };
+        const ids = new Set((b.ids || []).map(String));
+        cur.tracks = cur.tracks.filter(t => !ids.has(String(t.id)));
+        return sendJson(res, 200, { ok: true, changed: await writeJson("lyrics.json", cur) });
+      }
+      case "cola": return sendJson(res, 200, { ok: true, changed: await writeJson("cola-letras.json", b.cola || { tracks: [] }) });
+      case "biblioteca": return sendJson(res, 200, { ok: true, changed: await writeJson("biblioteca-letras.json", b.biblioteca || { tracks: [] }) });
+      case "reproduciendo": return sendJson(res, 200, { ok: true, changed: await writeJson("reproduciendo.json", b.reproduciendo || {}) });
+      case "assemble": {
+        return sendJson(res, 200, { ok: true, skipped: "audio_fuera_de_vercel" });
+        // eslint-disable-next-line no-unreachable
+        // Subida por partes de 2 MB (límite de cuerpo de función Vercel 4,5 MB):
+        // el espacio/tools suben parts/<id>-<size>/<i>.bin y aquí se arma el
+        // archivo completo en Blob y se borran las partes.
+        const id = String(b.id).replace(/[^A-Za-z0-9_-]/g, "");
+        const bufs = [];
+        for (let i = 0; i < Number(b.parts); i++) {
+          const r = await getRaw("parts/" + id + "-" + b.size + "/" + i + ".bin");
+          if (!r || r.statusCode !== 200) return sendJson(res, 400, { error: "falta_parte_" + i });
+          bufs.push(Buffer.from(await new Response(r.stream).arrayBuffer()));
+        }
+        const body = Buffer.concat(bufs);
+        const dest = b.kind === "light" ? "light/" + id + "-" + b.size + ".m4a"
+          : b.kind === "letrasTemp" ? "letras-temp/" + id + ".bin"
+          : "audio/" + id + "-" + b.size + ".mp3";
+        const put = await putRaw(dest, body, b.mime || "audio/mpeg", b.undefined);
+        await delPaths(bufs.map((_, i) => "parts/" + id + "-" + b.size + "/" + i + ".bin"));
+        if (b.kind === "light") await annotateLight(id, b.size, dest, body.length, put && put.url);
+        return sendJson(res, 200, { ok: true, path: dest, size: body.length });
+      }
+      case "driveIndex": return sendJson(res, 200, { ok: true, changed: await writeJson("drive-index.json", b.index || { files: {}, durations: {} }) });
+      case "muteFotos": return sendJson(res, 200, { ok: true, changed: await writeJson("mute-fotos.json", { count: Math.max(0, Number(b.count) || 0) }) });
+      case "delete": await delPaths(b.paths || []); return sendJson(res, 200, { ok: true });
+      // Enlace personalizado musica.dejota.art/<codigo> (23 dic 2026): el
+      // espacio Playlist lo crea al activar compartir; el código que
+      // Dejota coloca es el final de la URL. PIN propio opcional de 4
+      // dígitos (hash, nunca texto plano); sin PIN manda nombre+PIN general.
+      case "enlaceGuardar": {
+        const r = await saveLink(b.enlace || b);
+        return sendJson(res, r.error ? 400 : 200, r);
+      }
+      case "enlaceDesactivar": {
+        const r = await deactivateLink((b.enlace && b.enlace.code) || b.code);
+        return sendJson(res, r.error ? 404 : 200, r);
+      }
+      // Anotaciones con check por canción (23 dic 2026): el espacio
+      // publica su copia (con tumbas de borrado) y recibe la fusión con
+      // lo dejado en la web; gana la versión más reciente de cada una.
+      case "notas": {
+        const notas = await mergeAndSave((b.notas && b.notas.notes) || []);
+        return sendJson(res, 200, { ok: true, notas });
+      }
+      default: return sendJson(res, 400, { error: "action" });
+    }
+  } catch (e) {
+    sendJson(res, 502, { error: "sync_fallo", detalle: String(e && e.message || e).slice(0, 200) });
+  }
+};

@@ -1,0 +1,111 @@
+// Biblioteca completa del espacio Playlist (23 dic 2026, Dejota: duplicado
+// web sincronizable en https://musica.dejota.art/espacio, solo código).
+// library.json en Blob: {version,source,updatedAt,albums,tracks,playlists,
+// pending}. Los álbumes públicos 2027 mood / SONY CAMPS se derivan de aquí
+// para que principal y /sony-camps sigan igual que siempre.
+const { readJson, writeJson, delPaths, ALBUM_SLUGS, albumPath } = require("./_store");
+
+const LIB_PATH = "library.json";
+const slugOf = a => a.slug || (a.title === "2027 mood" ? "2027-mood" : a.title === "SONY CAMPS" ? "sony-camps" : null);
+
+async function synthesize() {
+  const albums = [], tracks = [], playlists = [];
+  for (const slug of ALBUM_SLUGS) {
+    const al = await readJson(albumPath(slug), 2000);
+    if (!al || !al.tracks) continue;
+    const albumId = slug === "2027-mood" ? 2 : 3;
+    albums.push({ id: albumId, title: al.title || slug, artist: al.artist || "", position: albums.length, coverKey: al.coverKey || null, slug });
+    al.tracks.forEach((t, i) => tracks.push({ ...t, albumId, position: i }));
+    (al.lists || []).forEach(l => playlists.push({ id: l.id, albumId, title: l.title, trackIds: l.trackIds || [] }));
+  }
+  return { version: 1, source: "espacio", updatedAt: Date.now(), albums, tracks, playlists, pending: [] };
+}
+async function getLibrary() {
+  const lib = await readJson(LIB_PATH, 2000);
+  if (lib && Array.isArray(lib.albums) && lib.albums.length) return lib;
+  // Biblioteca vacía/ilegible (23 dic 2026: /espacio sin álbumes): reconstruir
+  // desde los álbumes publicados antes que mostrar cero álbumes.
+  const syn = await synthesize();
+  if (syn.albums.length) return syn;
+  return lib && Array.isArray(lib.albums) ? lib : syn;
+}
+function normalize(lib) {
+  lib.albums = (lib.albums || []).map((a, i) => ({ ...a, slug: slugOf(a), position: a.position == null ? i : a.position }));
+  lib.tracks = lib.tracks || [];
+  lib.playlists = lib.playlists || [];
+  lib.pending = lib.pending || [];
+  for (const t of lib.tracks) if (!t.audioPath) t.audioPath = "audio/" + t.id + "-" + t.sizeBytes + ".mp3";
+  return lib;
+}
+async function derivePublic(lib) {
+  for (const slug of ALBUM_SLUGS) {
+    const album = lib.albums.find(a => slugOf(a) === slug);
+    if (!album) continue;
+    const prev = await readJson(albumPath(slug), 0);
+    const tracks = lib.tracks.filter(t => String(t.albumId) === String(album.id))
+      .sort((a, b) => (a.position || 0) - (b.position || 0))
+      .map(t => {
+        const p = prev && (prev.tracks || []).find(x => String(x.id) === String(t.id));
+        const out = { id: t.id, title: t.title, artist: t.artist || album.artist || "", durationSecs: t.durationSecs || null,
+          sizeBytes: t.sizeBytes, version: Math.max(1, Math.round(Number(t.version) || 1)), audioPath: t.audioPath };
+        const light = (t.lightPath && Number(t.lightSrcSizeBytes) === Number(t.sizeBytes)) ? t
+          : (p && p.lightPath && Number(p.lightSrcSizeBytes) === Number(t.sizeBytes)) ? p : null;
+        if (light) { out.lightPath = light.lightPath; out.lightSrcSizeBytes = light.lightSrcSizeBytes; out.lightSizeBytes = light.lightSizeBytes; if (light.lightUrl) out.lightUrl = light.lightUrl; }
+        return out;
+      });
+    if (!tracks.length && prev && (prev.tracks || []).length) continue; // anti-vacío
+    const lists = lib.playlists.filter(p => String(p.albumId) === String(album.id))
+      .map(p => ({ id: p.id, title: p.title, trackIds: p.trackIds || [] }));
+    await writeJson(albumPath(slug), { slug, title: album.title, artist: album.artist || "", coverKey: album.coverKey || (prev && prev.coverKey) || null, tracks, lists, updatedAt: Date.now() });
+  }
+}
+async function saveLibrary(input, source, force) {
+  const prev = await getLibrary();
+  const lib = normalize(JSON.parse(JSON.stringify(input || {})));
+  lib.version = 1; lib.source = source || lib.source || "web"; lib.updatedAt = Date.now();
+  // Candado anti-vacío: nunca vaciar la biblioteca publicada por accidente.
+  if (!lib.albums.length && !lib.tracks.length && (prev.albums.length || prev.tracks.length) && !force) {
+    return { kept: "biblioteca_no_vacia", library: prev };
+  }
+  // Foto al instante (24 dic 2026): un coverKey mas nuevo ya publicado
+  // (cambio de portada en espacio o web) nunca lo revierte una
+  // sincronizacion que traiga el viejo.
+  for (const a of lib.albums) {
+    const pa = prev.albums.find(x => String(x.id) === String(a.id));
+    if (pa && Number(pa.coverKey || 0) > Number(a.coverKey || 0)) a.coverKey = pa.coverKey;
+  }
+  // Conservar ligera ya generada si la versión no cambió.
+  const prevById = new Map(prev.tracks.map(t => [String(t.id) + ":" + t.sizeBytes, t]));
+  for (const t of lib.tracks) {
+    const p = prevById.get(String(t.id) + ":" + t.sizeBytes);
+    if (p && p.lightPath && !t.lightPath) { t.lightPath = p.lightPath; t.lightSrcSizeBytes = p.lightSrcSizeBytes; t.lightSizeBytes = p.lightSizeBytes; if (p.lightUrl) t.lightUrl = p.lightUrl; }
+  }
+  const changed = await writeJson(LIB_PATH, lib);
+  await derivePublic(lib);
+  // Borrado total: audio/ligera/letra de canciones que ya no están.
+  const keep = new Set(lib.tracks.map(t => String(t.id) + ":" + t.sizeBytes));
+  const gone = prev.tracks.filter(t => !keep.has(String(t.id) + ":" + t.sizeBytes));
+  if (gone.length) {
+    const paths = [];
+    for (const t of gone) { if (t.audioPath) paths.push(t.audioPath); if (t.lightPath) paths.push(t.lightPath); }
+    if (paths.length) await delPaths(paths);
+    const lyrics = await readJson("lyrics.json", 0);
+    if (lyrics && lyrics.tracks) {
+      // Solo se borra la letra si la canción desapareció de verdad; una
+      // versión nueva de la misma canción conserva su letra exacta.
+      const alive = new Set(lib.tracks.map(t => String(t.id)));
+      const ids = new Set(gone.map(t => String(t.id)).filter(id => !alive.has(id)));
+      const before = lyrics.tracks.length;
+      lyrics.tracks = lyrics.tracks.filter(t => !ids.has(String(t.id)));
+      if (lyrics.tracks.length !== before) await writeJson("lyrics.json", lyrics);
+    }
+  }
+  // Biblioteca/cola de letras al día con todas las canciones.
+  await writeJson("biblioteca-letras.json", { tracks: lib.tracks.map(t => ({ id: String(t.id), sizeBytes: t.sizeBytes })) });
+  const lyrics = await readJson("lyrics.json", 20000);
+  const have = new Set(((lyrics && lyrics.tracks) || []).filter(t => (t.lines || []).length).map(t => String(t.id)));
+  const cola = lib.tracks.filter(t => !have.has(String(t.id))).map(t => ({ id: String(t.id), sizeBytes: t.sizeBytes }));
+  await writeJson("cola-letras.json", { tracks: cola });
+  return { changed, library: lib, gone: gone.length };
+}
+module.exports = { getLibrary, saveLibrary, slugOf, LIB_PATH };

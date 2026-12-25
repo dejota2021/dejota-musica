@@ -1,0 +1,5 @@
+# Audio NUNCA por Vercel: los m4a viven en GitHub Pages (audio/<id>.m4a)
+# y Drive. Sin esto, Vercel serviría los bytes desde su CDN y quemaría
+# la cuota Hobby otra vez. GitHub Pages ignora este archivo.
+audio
+tools
