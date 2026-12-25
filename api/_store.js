@@ -278,8 +278,8 @@ async function readRawBuffer(path) {
       if (!b) return -1;
       try {
         const j = JSON.parse(b.toString("utf8"));
-        return (j.albums || []).length * 100000 + (j.tracks || []).length * 1000 +
-          (j.events || []).length * 10 + Math.min(9, Number(j.updatedAt || 0) / 1e15);
+        return (j.albums || []).length * 1e12 + (j.tracks || []).length * 1e9 +
+          (j.events || []).length * 1e6 + Number(j.updatedAt || 0) / 1e6;
       } catch (e) { return 0; }
     };
     return score(sb) >= score(fs) ? sb : fs;

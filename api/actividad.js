@@ -36,7 +36,7 @@ module.exports = async (req, res) => {
         ts: Number(b.ts) || Date.now(),
         ...geo(req),
       };
-      d.events.push(ev);
+      d.events.push(ev); d.updatedAt = Date.now();
       if (d.events.length > 1000) d.events = d.events.slice(-1000);
       await writeJson(PATH, d);
       return sendJson(res, 200, { ok: true });
@@ -58,7 +58,7 @@ module.exports = async (req, res) => {
       const fuentes = new Set(ALIAS[String(b.fuente || "")] || [String(b.fuente || "")]);
       const d = await doc();
       const antes = d.events.length;
-      d.events = d.events.filter(e => !fuentes.has(String(e.fuente || "")));
+      d.events = d.events.filter(e => !fuentes.has(String(e.fuente || ""))); d.updatedAt = Date.now();
       await writeJson(PATH, d);
       return sendJson(res, 200, { ok: true, borrados: antes - d.events.length,
         restantes: d.events.filter(e => fuentes.has(String(e.fuente || ""))).length });
