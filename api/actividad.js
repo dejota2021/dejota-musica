@@ -2,7 +2,7 @@
 // POST registra {nombre, evento, cancion, album, fuente, enlaceTitulo,
 // dispositivo} + ciudad/país aproximados de Vercel (sin IP guardada).
 // GET/DELETE solo con PIN interno. Pestaña por fuente enlace:<codigo>.
-const { readJsonFresh, writeJson, readJsonBody, pinOk, espacioPinOk, syncOk, sendJson, corsPreflight } = require("./_store");
+const { readJsonFresh, writeJson, readJsonBody, pinOk, espacioPinOk, syncOk, sendJson, corsPreflight, storeDiag } = require("./_store");
 const { ALBUM_LINKS, albumLink, publicLink, getLinks } = require("./_enlaces");
 module.exports.config = { api: { bodyParser: false } };
 const PATH = "actividad.json";
@@ -70,7 +70,7 @@ module.exports = async (req, res) => {
     const custom = (await getLinks().catch(() => []))
       .filter(l => l.active !== false).map(publicLink);
     return sendJson(res, 200, {
-      events: d.events.slice(-limit),
+      events: d.events.slice(-limit), diag: syncOk(req) ? await storeDiag(PATH) : undefined,
       enlaces: fixed.concat(custom),
     });
   } catch (e) {

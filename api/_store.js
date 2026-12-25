@@ -523,4 +523,16 @@ async function fsPutJsonDoc(id, value) {
   await putDoc(id, { data: { stringValue: JSON.stringify(value) },
     updatedAt: { integerValue: String(Date.now()) } });
 }
-module.exports = { corsHeaders, corsPreflight, readJson, readJsonFresh: fetchJsonFresh, writeJson, putRaw, getRaw, getMeta, sbSignedUrl, delPaths, readBody, readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, hashOf, fsGetJsonDoc, fsPutJsonDoc, ALBUM_SLUGS, albumSlug, albumPath, coverPath };
+async function storeDiag(path) {
+  const out = { sb: sbEnabled(), sbUrlHost: SB_URL ? new URL(SB_URL).host : null };
+  if (sbEnabled()) {
+    for (const [k,u] of [["auth", sbAuthUrl(path)], ["obj", sbObjUrl(path)]]) {
+      try { const r = await fetch(u + "?v=" + Date.now(), { headers: sbHeaders(), cache: "no-store" });
+        out[k] = { status: r.status, len: (await r.arrayBuffer()).byteLength }; }
+      catch(e){ out[k]={error:String(e.message||e).slice(0,120)}; }
+    }
+  }
+  try { const m = await getMetaFs(path); out.fsMeta = m; } catch(e){ out.fsMeta={error:String(e.message||e).slice(0,160)}; }
+  return out;
+}
+module.exports = { storeDiag, corsHeaders, corsPreflight, readJson, readJsonFresh: fetchJsonFresh, writeJson, putRaw, getRaw, getMeta, sbSignedUrl, delPaths, readBody, readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, hashOf, fsGetJsonDoc, fsPutJsonDoc, ALBUM_SLUGS, albumSlug, albumPath, coverPath };
