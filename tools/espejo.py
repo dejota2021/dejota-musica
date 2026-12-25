@@ -314,7 +314,14 @@ def git_sync(message):
              or any(t == x or t.startswith(x + "/") for t in tracked)]
     _git("add", "-A", *paths)
     if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
-        print("git: sin cambios que subir"); return
+        # Empujar igual si hay commits locales sin subir (25 dic 2026:
+        # un push rechazado dejaba el arreglo sin desplegar en Vercel).
+        ahead = _git("rev-list", "--count", "origin/main..HEAD", check=False).stdout.strip()
+        if ahead and ahead != "0":
+            _git("push", "origin", "main"); print("git push ok (commits pendientes)")
+        else:
+            print("git: sin cambios que subir")
+        return
     _git("commit", "-m", message)
     _git("push", "origin", "main")
     print("git push ok (sin tarjetas)")
