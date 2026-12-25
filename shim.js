@@ -21,7 +21,7 @@ var LIVE="https://dejota-musica.vercel.app";
 var realFetch=window.fetch.bind(window);
 var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=media";
 var __base=(function(){try{return new URL(".",document.currentScript.src).href}catch(e){return ""}})();
-var __enVercel=/\.vercel\.app$/.test(location.hostname);
+var __enVercel=/(\.vercel\.app|^play\.dejota\.art)$/.test(location.hostname);
 var snapshotTrackSig={};
 function trackSig(t){return t?String(t.sizeBytes||"")+":"+(t.version||1):""}
 function snapshotSigs(lib){var m={};((lib&&lib.tracks)||[]).forEach(function(t){
