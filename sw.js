@@ -5,8 +5,8 @@
      escucharla; los rangos se recortan de esa copia (seek y avance
      sin conexión). Si no está guardada, el respaldo va directo a
      GitHub/CDN: cero bytes de audio por Vercel. */
-var SHELL = "mood-shell-v3";
-var DATA = "mood-data-v3";
+var SHELL = "mood-shell-v4";
+var DATA = "mood-data-v4";
 var AUDIO = "mood-audio-v1"; // no renombrar: aquí vive la música guardada
 var SCOPE = self.registration.scope;
 var SHELL_URLS = ["", "index.html", "espacio.html", "sony-camps.html",
@@ -45,11 +45,23 @@ async function serveAudio(req, url) {
   var hit = await cache.match(audioKey(url));
   if (!hit) {
     /* No guardada: directo a GitHub/CDN, nunca bytes por Vercel. */
-    var gh = "https://dejota2021.github.io/dejota-musica/audio/" +
-      encodeURIComponent(url.searchParams.get("id") || "") + ".m4a";
+    var id = encodeURIComponent(url.searchParams.get("id") || "");
+    var fuentes = [
+      "https://dejota2021.github.io/dejota-musica/audio/" + id + ".m4a",
+      "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" + id + ".m4a",
+      "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/" + id + ".m4a"];
     var headers = {};
     if (req.headers.get("range")) headers.Range = req.headers.get("range");
-    return fetch(gh, { headers: headers, mode: "cors" });
+    var ultimo = null;
+    for (var i = 0; i < fuentes.length; i++) {
+      try {
+        var r = await fetch(fuentes[i], { headers: headers, mode: "cors" });
+        if (r.ok || r.status === 206) return r;
+        ultimo = r;
+      } catch (e) { ultimo = e; }
+    }
+    if (ultimo instanceof Response) return ultimo;
+    throw ultimo || new Error("audio sin fuente");
   }
   var buf = await hit.arrayBuffer();
   var type = hit.headers.get("Content-Type") || "audio/mp4";

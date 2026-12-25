@@ -398,9 +398,9 @@ audio.addEventListener("error",()=>{const src=audio.dataset.src;
   __blobRetryFor=src;
   const fb=window.__audioFallback&&idx>=0&&TRACKS[idx]?window.__audioFallback(TRACKS[idx],src):"";
   const target=fb&&fb!==src?fb:src;
-  if(target!==src){audio.crossOrigin="anonymous";audio.src=target;audio.play().catch(()=>{});return}
+  if(target!==src){audio.crossOrigin="anonymous";audio.src=target;audio.dataset.src=target;audio.dataset.fallback="1";audio.play().catch(()=>{});return}
   fetch(src).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()})
-    .then(b=>{audio.src=URL.createObjectURL(b);audio.play().catch(()=>{})})
+    .then(b=>{const u=URL.createObjectURL(b);audio.src=u;audio.dataset.src=u;audio.play().catch(()=>{})})
     .catch(()=>{})});
 let visitor="";
 // PIN con el que se entró (solo en memoria, nunca guardado): autoriza
@@ -777,7 +777,7 @@ async function loadAlbum(){
     renderList();
     if(sharedPending&&visitor)openShared();
     lyricsRefresh(false);
-    if(typeof warmAll==="function")warmAll();
+    warmNext();
     albumLoaded=true;$("loadingAlbum").hidden=true;
     return true;
   }catch(e){return false/* respaldo: las 3 canciones fijas, se reintenta con backoff */}
@@ -993,7 +993,7 @@ function play(i,announce,forceNew,openLyrics){
   setMedia(t);
   lyricsRefresh(true,!!openLyrics);
   announcePending=!!announce&&countedSelection!==currentSelection;
-  const src=streamSrc(t);
+  const src=streamSrc(t);__blobRetryFor="";
   if(audio.dataset.src!==src){
     setLoading(true);
     audio.src=src;audio.dataset.src=src;audio.dataset.fallback="";
@@ -1105,7 +1105,7 @@ function enter(){
   $("gate").hidden=true;$("main").hidden=false;$("player").hidden=false;
   aviso("entrada","—");
   loadNotas();
-  warmAll();
+  warmNext();
   // Link de canción individual: tras nombre+PIN queda seleccionada y
   // sonando (el toque de Entrar es el gesto que permite el autoplay);
   // si el álbum publicado aún no llegó, loadAlbum la abre al llegar.

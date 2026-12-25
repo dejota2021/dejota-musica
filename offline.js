@@ -212,7 +212,7 @@
      en segundo plano las portadas de TODOS los álbumes con foto —
      incluidos los futuros apenas aparecen — a la misma caché que
      sirve sw.js en modo avión. Imagen liviana, prioridad baja. */
-  var COVER_CACHE = "mood-data-v2"; // misma caché DATA de sw.js
+  var COVER_CACHE = "mood-data-v4"; // misma caché DATA de sw.js
   var coversSeen = new Set(), coversBusy = false;
   function coverUrls() {
     var urls = [], D = window.__DATA || {};
