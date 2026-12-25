@@ -155,8 +155,17 @@ def main():
         for lt in src:
             if str(lt.get("id")) in live and lt.get("lines"):
                 lyr[str(lt["id"])] = lt
-    notas = [n for n in (snap.get("notas") or cur.get("notas") or [])
-             if str(n.get("trackId")) in live]
+    # Notas fusionadas por id (25 dic 2026): el backend leía vacío por
+    # cuota y el espejo conservaba la foto vieja sin las notas nuevas
+    # del espacio (Mora) ni checks; gana updatedAt mayor, tumba en empate.
+    _notas = {}
+    for n in (cur.get("notas") or []) + (snap.get("notas") or []):
+        prev = _notas.get(str(n.get("id")))
+        if (not prev or int(n.get("updatedAt") or 0) > int(prev.get("updatedAt") or 0)
+                or (int(n.get("updatedAt") or 0) == int(prev.get("updatedAt") or 0)
+                    and n.get("deleted") and not prev.get("deleted"))):
+            _notas[str(n.get("id"))] = n
+    notas = [n for n in _notas.values() if str(n.get("trackId")) in live]
 
     # Sello de cambio para que la página refresque sola (poll): solo avanza
     # si el contenido cambió, para no commitear en cada corrida.
