@@ -455,19 +455,18 @@ function head(title,back){return `<div class="head">${back?`<button class="iconB
   <h1>${esc(title)}</h1><span class="sync" id="syncState"></span></div>`}
 window.goHome=()=>{view={name:"home"};render()};
 function renderHome(){
-  const general=lib.playlists, loose=looseTracks();
+  const general=lib.playlists;
   $("#main").innerHTML=
   `<div class="actions"><span class="sync" id="syncState"></span>
    <button class="pill" onclick="playRandom()">Aleatorio</button></div>
    <input class="search" id="search" placeholder="Buscar canción…" value="">
    <div class="accessRow"><button class="access" onclick="view={name:'playlists'};render()">Playlists${general.length?" · "+general.length:""}</button>
-   <button class="access" onclick="document.getElementById('sinAlbum').scrollIntoView({behavior:'smooth'})">Sin álbum${loose.length?" · "+loose.length:""}</button>
 </div>
    <div class="grid">${sortedAlbums().map(a=>`<div class="albumCard" data-album="${a.id}">
      <button onclick="openAlbum('${a.id}')">${a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(a.title)}">${esc((a.title||"?")[0])}</div>`}
      <div class="t">${esc(a.title)}</div></button>
      </div>`).join("")}</div>
-   <div class="sec" id="sinAlbum">Canciones sin álbum</div>${loose.length?trackRows(loose,null):`<div style="color:var(--dim);font-size:13px;padding:0 4px">Sin canciones sin álbum.</div>`}`;
+  `;
   $("#search").addEventListener("input",e=>{const q=e.target.value.trim();if(q){view={name:"search",q};render();
     const s=$("#search");s.focus();s.setSelectionRange(s.value.length,s.value.length)}});
 }
