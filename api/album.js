@@ -35,6 +35,24 @@ module.exports = async (req, res) => {
         lists: (lib.playlists || []).filter(p => String(p.albumId) === String(alb.id)) };
     }
   }
+  // Espejo manda en la lista (25 dic 2026: «Mora irsa» no aparecía y la
+  // borrada seguía, porque el doc derivado quedó viejo por cuota y el
+  // piso solo rellenaba álbumes ausentes): si el snapshot del espejo trae
+  // este álbum, su lista de canciones es la vigente; se conservan los
+  // objetos vivos (ligera etc.) de las que coinciden.
+  try {
+    const snap = require("./_snapshot.json");
+    const sAlb = (snap.albums || []).find(a => a.title === album.title);
+    if (sAlb) {
+      const sTracks = (snap.tracks || []).filter(t => String(t.albumId) === String(sAlb.id))
+        .sort((a, b) => (a.position || 0) - (b.position || 0));
+      if (sTracks.length) {
+        const liveById = new Map((album.tracks || []).map(t => [String(t.id), t]));
+        album.tracks = sTracks.map(t => Object.assign({}, t, liveById.get(String(t.id)) || {},
+          { title: t.title, position: t.position }));
+      }
+    }
+  } catch (e) {}
   const idx = await getDriveIndex().catch(() => null);
   if (idx && idx.durations) for (const t of album.tracks)
     if (idx.durations[String(t.id)]) t.durationSecs = idx.durations[String(t.id)];
