@@ -118,6 +118,46 @@ function aplicarAlbum(slug,album){
   if(album.coverAlbumId!=null&&album.coverKey)
     liveCoverKeys[String(album.coverAlbumId)]=album.coverKey;
   liveAplicado=true;quizaDespachar()}
+/* Migración del diff local: anotaciones hechas en la página cuando el
+   vivo no respondía (p. ej. «ANOTACION DE PRUEBA» antes de existir el
+   backend) se suben solas al vivo en cuanto responde, y salen del diff
+   solo cuando el vivo confirma. Así nada queda atrapado en el navegador. */
+var migrando=false;
+function migrarDiffLocal(){
+  if(migrando||!lastPin||!liveAplicado)return;
+  var d=notaDiff();
+  var ops=[];
+  d.added.forEach(function(n){ops.push({op:"add",trackId:n.trackId,text:n.text,
+    author:n.author||"",_localId:String(n.id)})});
+  Object.keys(d.done||{}).forEach(function(id){
+    ops.push({op:"toggle",id:id,done:!!d.done[id],author:"",_doneId:id})});
+  (d.deleted||[]).forEach(function(id){
+    if(!d.added.some(function(n){return String(n.id)===String(id)}))
+      ops.push({op:"delete",id:id,author:"",_delId:id})});
+  if(!ops.length)return;
+  migrando=true;
+  var cadena=Promise.resolve(),hubo=false;
+  ops.forEach(function(op){
+    cadena=cadena.then(function(){
+      var cuerpo={op:op.op,trackId:op.trackId,text:op.text,id:op.id,
+        done:op.done,author:op.author};
+      return realFetch(LIVE+"/api/notas",{method:"POST",
+          headers:{"x-pin":lastPin,"Content-Type":"application/json"},
+          body:JSON.stringify(cuerpo)})
+        .then(function(r){return r.ok?r.json():null})
+        .then(function(j){
+          if(!j||!Array.isArray(j.notes))return;
+          hubo=true;D.notas=j.notes;liveAplicado=true;
+          var dd=notaDiff();
+          if(op._localId)dd.added=dd.added.filter(function(n){
+            return String(n.id)!==op._localId});
+          if(op._doneId)delete dd.done[op._doneId];
+          if(op._delId)dd.deleted=dd.deleted.filter(function(x){
+            return String(x)!==op._delId});
+          saveDiff(dd)})
+        .catch(function(){})})});
+  cadena.then(function(){migrando=false;
+    if(hubo){__sig="";quizaDespachar()}},function(){migrando=false})}
 var sondeando=false;
 function sondearVivo(){
   if(document.hidden||sondeando||!mode)return;
@@ -128,7 +168,7 @@ function sondearVivo(){
     if(!lastPin)return fin();
     realFetch(LIVE+"/api/espacio",{headers:cab,cache:"no-store"})
       .then(function(r){return r.ok?r.json():null})
-      .then(function(d){if(d)aplicarEspacio(d)})
+      .then(function(d){if(d){aplicarEspacio(d);migrarDiffLocal()}})
       .catch(function(){}).then(fin,fin);
   }else{ // album público + notas con PIN
     var q=enlaceSeen?"enlace="+encodeURIComponent(enlaceSeen)
@@ -141,7 +181,7 @@ function sondearVivo(){
     if(lastPin)jobs.push(realFetch(LIVE+"/api/notas"+(enlaceSeen?"?enlace="+encodeURIComponent(enlaceSeen):""),
         {headers:cab,cache:"no-store"})
       .then(function(r){return r.ok?r.json():null})
-      .then(function(j){if(j)aplicarNotas(j.notes,j.notasUpdatedAt),quizaDespachar()})
+      .then(function(j){if(j){aplicarNotas(j.notes,j.notasUpdatedAt);quizaDespachar();migrarDiffLocal()}})
       .catch(function(){}));
     Promise.all(jobs).then(fin,fin);
   }}
