@@ -10,7 +10,7 @@
 // rangos, para que suene en segundos. GitHub queda de respaldo (la
 // página lo usa directo para lo ya espejado, sin gastar Vercel) y
 // ?original=1 fuerza el MP3 exacto para las herramientas (ligera/letra).
-const { getRaw, readJson, albumPath, ALBUM_SLUGS, corsHeaders, corsPreflight, sendJson } = require("./_store");
+const { getRaw, getMeta, sbSignedUrl, readJson, albumPath, ALBUM_SLUGS, corsHeaders, corsPreflight, sendJson } = require("./_store");
 const { getLibrary } = require("./_library");
 const { Readable } = require("stream");
 
@@ -69,6 +69,19 @@ module.exports = async (req, res) => {
     }
     for (const c of candidates) {
       if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(c.path)) continue;
+      // Directo desde Supabase con URL firmada: los bytes no pasan por
+      // Vercel (sin Usage en reproducción) y el rango lo sirve Supabase.
+      const meta = await getMeta(c.path, 2000).catch(() => null);
+      if (meta && meta.size > 0) {
+        const signed = await sbSignedUrl(c.path, 3600).catch(() => null);
+        if (signed) {
+          res.statusCode = 302;
+          res.setHeader("Location", signed);
+          res.setHeader("Cache-Control", "private, max-age=60");
+          res.setHeader("X-Audio-Source", c.source + "-directo");
+          return res.end();
+        }
+      }
       const r = await getRaw(c.path, req.headers).catch(() => null);
       if (!r || (r.statusCode !== 200 && r.statusCode !== 206) || !r.stream) continue;
       res.statusCode = r.statusCode;

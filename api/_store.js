@@ -88,6 +88,23 @@ async function sbPut(path, buf, contentType, hash) {
     { size: buf.length, hash, contentType: contentType || null }), "utf8"),
     "application/json");
 }
+// URL firmada de Supabase Storage: la reproducción baja los bytes
+// directo de Supabase (rangos incluidos) y Vercel solo responde el
+// 302, sin Usage por reproducción (25 dic 2026: audio directo al subir).
+async function sbSignedUrl(path, expiresIn) {
+  if (!sbEnabled()) return null;
+  const r = await fetch(SB_URL + "/storage/v1/object/sign/" + SB_BUCKET + "/" +
+    path.split("/").map(encodeURIComponent).join("/"), {
+    method: "POST",
+    headers: sbHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ expiresIn: expiresIn || 3600 }),
+  }).catch(() => null);
+  if (!r || !r.ok) return null;
+  const j = await r.json().catch(() => null);
+  const signed = j && (j.signedURL || j.signedUrl);
+  if (!signed) return null;
+  return signed.startsWith("http") ? signed : SB_URL + "/storage/v1" + signed;
+}
 async function sbDelete(paths) {
   const prefixes = [];
   for (const p of paths) prefixes.push(p, p + ".meta.json");
