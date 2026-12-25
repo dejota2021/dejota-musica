@@ -19,7 +19,20 @@ module.exports = async (req, res) => {
     const slug = albumSlug(url.searchParams.get("album"));
     album = await readJson(albumPath(slug), 2000);
     if (!album || !Array.isArray(album.tracks) || !album.tracks.length) {
-      return sendJson(res, 502, { error: "album_no_disponible", album: slug });
+      // Anti-vacío (25 dic 2026): el documento derivado puede faltar por
+      // cuota; se deriva de la biblioteca completa con piso del espejo.
+      const { getLibrary } = require("./_library");
+      const lib = await getLibrary().catch(() => null);
+      const title = slug === "sony-camps" ? "SONY CAMPS" : "2027 mood";
+      const alb = lib && (lib.albums || []).find(a => a.title === title);
+      const tracks = alb ? (lib.tracks || [])
+        .filter(t => String(t.albumId) === String(alb.id))
+        .sort((a, b) => (a.position || 0) - (b.position || 0)) : [];
+      if (!alb || !tracks.length)
+        return sendJson(res, 502, { error: "album_no_disponible", album: slug });
+      album = { slug, title: alb.title, artist: alb.artist || "Dejota",
+        coverKey: alb.coverKey || null, coverAlbumId: alb.id, tracks,
+        lists: (lib.playlists || []).filter(p => String(p.albumId) === String(alb.id)) };
     }
   }
   const idx = await getDriveIndex().catch(() => null);

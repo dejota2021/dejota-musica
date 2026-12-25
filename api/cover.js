@@ -23,6 +23,7 @@ module.exports = async (req, res) => {
     const cache = v ? "public, max-age=86400, s-maxage=86400, immutable" : "no-store";
     const paths = [];
     if (albumId) paths.push("cover-" + albumId + ".jpg");
+    if (v && /^covers\/[A-Za-z0-9_-]+$/.test(v)) paths.push(v);
     const lib = await getLibrary().catch(() => null);
     const album = lib && (albumId
       ? lib.albums.find(a => String(a.id) === albumId)
@@ -57,6 +58,22 @@ module.exports = async (req, res) => {
       res.setHeader("X-Cover-Source", "drive");
       return Readable.fromWeb(dr.body).pipe(res);
     }
+    // Respaldo espejo: miniatura Drive del álbum (25 dic 2026, la
+    // portada de 2027mood daba 404 y caía a la genérica).
+    try {
+      const snap = require("./_snapshot.json");
+      const id = albumId || (album && String(album.id));
+      const fid = id && snap.covers && snap.covers[String(id)];
+      if (fid) {
+        res.statusCode = 302;
+        res.setHeader("Location",
+          "https://drive.google.com/thumbnail?id=" +
+          encodeURIComponent(fid) + "&sz=w512");
+        res.setHeader("Cache-Control", cache);
+        res.setHeader("X-Cover-Source", "espejo-drive");
+        return res.end();
+      }
+    } catch (e) {}
     res.statusCode = 404; return res.end("sin portada");
   } catch (e) { if (!res.headersSent) { res.statusCode = 502; res.end("sin portada"); } }
 };

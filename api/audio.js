@@ -103,13 +103,23 @@ module.exports = async (req, res) => {
     // tener ya la ligera espejada. Si tampoco, 503 reintentable en vez
     // de un 404 que la página interprete como «salta a la siguiente».
     if (!original) {
-      res.statusCode = 302;
-      res.setHeader("Location",
-        "https://dejota2021.github.io/dejota-musica/audio/" +
-        encodeURIComponent(id) + ".m4a");
+      // Solo redirigir si el m4a existe: redirigir a un 404 (cuéntame
+      // de ti, 25 dic 2026) hacía que la página saltara de canción.
+      const gh = "https://dejota2021.github.io/dejota-musica/audio/" +
+        encodeURIComponent(id) + ".m4a";
+      const head = await fetch(gh, { method: "HEAD" }).catch(() => null);
+      if (head && head.ok) {
+        res.statusCode = 302;
+        res.setHeader("Location", gh);
+        res.setHeader("Cache-Control", "no-store");
+        res.setHeader("X-Audio-Source", "github-respaldo");
+        return res.end();
+      }
+      res.statusCode = 503;
+      res.setHeader("Retry-After", "5");
       res.setHeader("Cache-Control", "no-store");
-      res.setHeader("X-Audio-Source", "github-respaldo");
-      return res.end();
+      res.setHeader("X-Audio-Source", "sincronizando");
+      return res.end("Audio sincronizandose");
     }
     res.statusCode = 503;
     res.setHeader("Retry-After", "5");

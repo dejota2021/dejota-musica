@@ -172,7 +172,10 @@ def main():
             "notas": notas, "audio": audio, "covers": covers}
     # Piso anti-vacío del backend: snapshot de biblioteca para api/_library.
     open(os.path.join(BASE, "api", "_snapshot.json"), "w",
-         encoding="utf-8").write(json.dumps(library, ensure_ascii=False))
+         encoding="utf-8").write(json.dumps(
+             {**library, "covers": covers,
+              "lyrics": {"tracks": [lyr[k] for k in sorted(lyr, key=int)]}},
+             ensure_ascii=False))
     nuevo = "window.__DATA=" + json.dumps(data, ensure_ascii=False) + ";\n"
     viejo = open(DATA, encoding="utf-8").read()
     print(f"espejo: {len(albums)} álbumes, {len(tracks)} canciones, "
@@ -332,7 +335,7 @@ def git_sync(message):
         _git("rebase", "origin/main", check=False)
     paths = ["data.js", "audio", "index.html", "espacio.html",
              "sony-camps.html", "404.html", "actividad.html", "espacio",
-             "sony-camps", "shim.js", "offline.js", "sw.js", "api", "favicon.ico", "assets",
+             "sony-camps", "2027mood", "sony", "catalogo", "3m3", "shim.js", "offline.js", "sw.js", "api", "favicon.ico", "assets",
              "manifest.webmanifest", "vercel.json", "tools/espejo.py",
              "tools/ssh-proxy.py", ".github", "audio-src"]
     # Solo pathspecs que existen o están en el índice (borrados incluidos).
