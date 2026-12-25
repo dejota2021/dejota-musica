@@ -154,29 +154,162 @@ def main():
     print(f"espejo: {len(albums)} álbumes, {len(tracks)} canciones, "
           f"{len(audio)} con audio Drive, {len(lyr)} letras, {len(notas)} notas"
           + (f", SIN audio en Drive: {sin_audio}" if sin_audio else ""))
+    # Audio ligero siempre: nueva/cambiada sube, borrada sale de la repo.
+    if "--no-push" not in sys.argv:
+        sync_audio(tracks, audio, light)
     if hashlib.sha256(nuevo.encode()).hexdigest() == \
        hashlib.sha256(viejo.encode()).hexdigest():
-        print("sin cambios: no hay commit"); return
-    open(DATA, "w", encoding="utf-8").write(nuevo)
+        print("sin cambios en data.js")
+    else:
+        open(DATA, "w", encoding="utf-8").write(nuevo)
     if "--no-push" in sys.argv:
         print("data.js regenerado (sin push)"); return
-    args = dict(REPO, path="data.js",
-                message="Espejo del espacio Playlist de música",
-                content=nuevo)
+    git_sync("Espejo del espacio Playlist de música")
+    print("espejo subido a dejota2021/dejota-musica main (git, sin tarjetas)")
+
+
+# --- Audio ligero en la repo (25 dic 2026) ---
+# La integracion GitHub solo sube texto: el AAC ligero va en chunks base64
+# audio-src/<id>/NNN.b64 y .github/workflows/audio.yml arma audio/<id>.m4a
+# en la repo y borra los chunks. Asi el espejo cubre cancion nueva/cambiada
+# (sube su version ligera) y borrada (delete_file del m4a). Portada cambiada
+# se refleja sola via data.js (id de Drive nuevo, miniatura sin CORP).
+import base64 as _b64, urllib.request as _url
+
+AUDIO_DIR = os.path.join(BASE, "audio")
+SRC_DIR = os.path.join(BASE, "audio-src")
+MANIFEST = os.path.join(BASE, "tools", ".estado", "audio-manifest.json")
+
+
+def _download_light(fid, dest):
+    url = f"https://drive.usercontent.google.com/download?id={fid}&export=media"
+    req = _url.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with _url.urlopen(req, timeout=180) as r, open(dest, "wb") as f:
+        while True:
+            b = r.read(1 << 20)
+            if not b:
+                break
+            f.write(b)
+    # Si no es m4a (p. ej. mp3 320), pasar a AAC ligero 192k faststart.
+    with open(dest, "rb") as f:
+        head = f.read(12)
+    if b"ftyp" not in head:
+        tmp = dest + ".new.m4a"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", dest,
+                        "-c:a", "aac", "-b:a", "192k",
+                        "-movflags", "+faststart", tmp], check=True)
+        os.replace(tmp, dest)
+
+
+def _push_paths(paths, message):
+    if not paths:
+        return
+    pf = "/tmp/espejo-paths.bin"
+    with open(pf, "wb") as f:
+        f.write(b"\0".join(p.encode() for p in paths) + b"\0")
+    r = subprocess.run([GH, "push-files", "--owner", REPO["owner"],
+                        "--repo", REPO["repo"], "--branch", "main",
+                        "--message", message, "--source-dir", BASE,
+                        "--paths-file", pf], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"push audio: {r.stdout[:200]} {r.stderr[:200]}")
+
+
+def _delete_repo_file(path, message):
     g = subprocess.run([GH, "call-read-tool", "--name", "get_file_contents",
                         "--arguments-json", json.dumps(
                             {"owner": REPO["owner"], "repo": REPO["repo"],
-                             "path": "data.js"})],
-                       capture_output=True, text=True)
+                             "path": path})], capture_output=True, text=True)
     m = re.search(r"SHA: ([0-9a-f]{40})", g.stdout)
-    if m:
-        args["sha"] = m.group(1)
-    r = subprocess.run([GH, "call-tool", "--name", "create_or_update_file",
-                        "--arguments-json", json.dumps(args)],
-                       capture_output=True, text=True)
-    if r.returncode != 0:
-        raise RuntimeError(f"github push: {r.stdout[:300]} {r.stderr[:300]}")
-    print("data.js subido a dejota2021/dejota-musica main")
+    if not m:
+        return
+    subprocess.run([GH, "call-tool", "--name", "delete_file",
+                    "--arguments-json", json.dumps(
+                        dict(REPO, path=path, message=message,
+                             sha=m.group(1)))],
+                   capture_output=True, text=True)
+
+
+def sync_audio(tracks, audio_ids, light_files):
+    """audio_ids: {trackId: driveId}; light_files: {trackId: drive file}."""
+    os.makedirs(AUDIO_DIR, exist_ok=True)
+    manifest = {}
+    if os.path.exists(MANIFEST):
+        manifest = json.load(open(MANIFEST))
+    live = {str(t["id"]) for t in tracks}
+    changed = []
+    for tid, fid in audio_ids.items():
+        f = light_files.get(int(tid)) or {}
+        stamp = f"{fid}:{f.get('modifiedTime','')}:{f.get('size','')}"
+        local = os.path.join(AUDIO_DIR, f"{tid}.m4a")
+        if manifest.get(tid) == stamp and os.path.exists(local):
+            continue
+        _download_light(fid, local)
+        manifest[tid] = stamp
+        changed.append(tid)
+    for tid in list(manifest):
+        if tid not in live:  # borrada en el espacio = fuera de la repo
+            local = os.path.join(AUDIO_DIR, f"{tid}.m4a")
+            if os.path.exists(local):
+                os.remove(local)
+            del manifest[tid]
+            print(f"audio {tid} borrado de la repo")
+    if changed:
+        print("audio ligero actualizado:", ",".join(changed))
+    json.dump(manifest, open(MANIFEST, "w"))
+    return changed
+
+
+
+
+# --- Subida git directa sin tarjetas (25 dic 2026, pedido de Dejota) ---
+# Llave SSH de despliegue de esta maquina (~/.ssh/dejota-musica-deploy)
+# agregada a la repo con escritura: git push directo, binarios incluidos,
+# sin aprobacion por subida. La integracion GitHub (call-tool) pedia
+# tarjeta fresca cada vez y no sirve para el espejo automatico.
+GIT_ENV = dict(os.environ,
+               GIT_SSH_COMMAND="ssh -i ~/.ssh/dejota-musica-deploy "
+                               "-o IdentitiesOnly=yes -p 443 "
+                               "-o StrictHostKeyChecking=accept-new "
+                               "-o ProxyCommand='python3 " + BASE +
+                               "/tools/ssh-proxy.py %h %p'")
+
+
+def _git(*args, check=True):
+    r = subprocess.run(["git", "-C", BASE] + list(args),
+                       capture_output=True, text=True, env=GIT_ENV)
+    if check and r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr[:300]}")
+    return r
+
+
+def git_sync(message):
+    if not os.path.isdir(os.path.join(BASE, ".git")):
+        _git("init", "-b", "main")
+        _git("remote", "add", "origin",
+             "ssh://git@ssh.github.com/dejota2021/dejota-musica.git")
+        _git("config", "user.name", "espejo-musica")
+        _git("config", "user.email", "espejo@dejota.art")
+        # Adoptar el historial remoto sin pisar archivos locales del espejo.
+        _git("fetch", "origin", "main")
+        _git("reset", "--soft", "origin/main")
+    else:
+        _git("fetch", "origin", "main", check=False)
+        _git("rebase", "origin/main", check=False)
+    paths = ["data.js", "audio", "index.html", "espacio.html",
+             "sony-camps.html", "404.html", "actividad.html", "espacio",
+             "sony-camps", "shim.js", "tools/espejo.py",
+             "tools/ssh-proxy.py", ".github", "audio-src"]
+    # Solo pathspecs que existen o están en el índice (borrados incluidos).
+    tracked = set(_git("ls-files", check=False).stdout.split())
+    paths = [x for x in paths if os.path.exists(os.path.join(BASE, x))
+             or any(t == x or t.startswith(x + "/") for t in tracked)]
+    _git("add", "-A", *paths)
+    if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
+        print("git: sin cambios que subir"); return
+    _git("commit", "-m", message)
+    _git("push", "origin", "main")
+    print("git push ok (sin tarjetas)")
 
 
 if __name__ == "__main__":
