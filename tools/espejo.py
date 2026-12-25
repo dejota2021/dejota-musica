@@ -273,6 +273,20 @@ def sync_audio(tracks, audio_ids, light_files):
         local = os.path.join(AUDIO_DIR, f"{tid}.m4a")
         if manifest.get(tid) == stamp and os.path.exists(local):
             continue
+        # Archivo ya borrado de Drive (25 dic 2026, canción 36: salió de
+        # Drive minutos después de espejarla) pero la copia de la repo ya
+        # es de ese mismo fid y versión: sin light, el sello nuevo pierde
+        # modifiedTime/size y re-descargar el fid muerto da 404, bloqueando
+        # todo el espejo. Conservar copia y sello viejo; si tamaño/versión
+        # cambian, el sello deja de calzar y sí se descarga la nueva.
+        prev = manifest.get(tid) or ""
+        if (not f and prev.startswith(f"{fid}:")
+                and prev.endswith(
+                    f":{t.get('sizeBytes','')}:{t.get('version',1)}")
+                and os.path.exists(local) and os.path.getsize(local) > 0):
+            print(f"audio {tid}: ya no está en Drive; "
+                  "conservo la copia de la repo")
+            continue
         if fid == "backend":
             sys.path.insert(0, os.path.expanduser("~/workspace/2027-mood-vercel/tools"))
             import almacen
