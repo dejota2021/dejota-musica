@@ -296,7 +296,6 @@ body.lyrics-lock .idleCover{display:none}
 <div class="gate" id="gate">
   <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
   <form class="gateCard" id="gateForm" novalidate>
-    <input id="nameInput" type="text" placeholder="Tu nombre" autocomplete="name" maxlength="60" required>
     <div class="pinWrap">
       <label class="pinTitle" for="pinInput">PIN</label>
       <div class="pinBoxes" aria-hidden="true"><span class="pinDot"></span><span class="pinDot"></span><span class="pinDot"></span><span class="pinDot"></span></div>
@@ -319,7 +318,7 @@ body.lyrics-lock .idleCover{display:none}
   <button class="lyricsBtn" id="lyricsBtn" aria-expanded="false" aria-controls="lyricsPanel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Letra</button>
   <div class="loadingAlbum" id="loadingAlbum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Cargando…</div>
   <div class="list" id="list"></div>
-  <button class="change" id="changeName">Cambiar nombre</button>
+  <button class="change" id="changeName">Salir</button>
 </main>
 
 <!-- Vista de letra: se abre sola al tocar una canción, con la portada del
@@ -363,7 +362,10 @@ body.lyrics-lock .idleCover{display:none}
 // publicado automáticamente desde el espacio Playlist de música al subir,
 // mover, eliminar o reordenar canciones. Esta lista es solo el respaldo
 // si la base no responde.
-const PATH_CODE=location.pathname.replace(/^\/+|\/+$/g,"");
+const PATH_CODE=(()=>{let seg=location.pathname.split("/").filter(Boolean);
+  if(/\.github\.io$/.test(location.hostname)&&seg.length)seg=seg.slice(1);
+  seg=seg.map(s=>s.replace(/\.html$/,"")).filter(s=>s&&s!=="index");
+  return seg.join("/");})();
 const ALBUM_SLUG=(PATH_CODE==="sony-camps"||
   new URLSearchParams(location.search).get("album")==="sony-camps")?"sony-camps":"2027-mood";
 const IS_SONY=ALBUM_SLUG==="sony-camps";
@@ -372,7 +374,7 @@ const IS_SONY=ALBUM_SLUG==="sony-camps";
 // /sony-camps y /espacio): abre SOLO ese álbum/lista/canción, con la
 // misma puerta nombre+PIN (o el PIN propio del enlace si puso uno).
 const CUSTOM_CODE=(!IS_SONY&&/^[a-z0-9][a-z0-9-]{1,39}$/.test(PATH_CODE)&&
-  !["actividad","espacio","api","assets"].includes(PATH_CODE))?PATH_CODE:"";
+  !["actividad","espacio","api","assets","sony-camps","index"].includes(PATH_CODE))?PATH_CODE:"";
 let ENLACE=null; // {code,kind,hasPin,...} al cargar /api/album?enlace=
 // Respaldo fijo solo para 2027 mood; SONY CAMPS y enlaces cargan publicados.
 let TRACKS=(IS_SONY||CUSTOM_CODE)?[]:[
@@ -502,7 +504,7 @@ async function loadNotas(){
 let notesTrackId=null;
 function notaFecha(ts){try{return new Intl.DateTimeFormat("es-CO",{day:"numeric",month:"short"}).format(new Date(ts))}catch(e){return ""}}
 function openNotes(id){
-  if(!visitor){toast("Entra con tu nombre y PIN para anotar");return}
+  if(!visitor){toast("Entra con tu PIN para anotar");return}
   notesTrackId=String(id);renderNotesSheet();
   const inp=$("noteText");if(inp)inp.focus({preventScroll:true});
 }
@@ -1096,8 +1098,6 @@ function enter(){
 $("pinInput").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
 $("gateForm").onsubmit=async e=>{
   e.preventDefault();
-  const n=$("nameInput").value.trim();
-  if(!n){$("gateErr").textContent="Escribe tu nombre para entrar";$("nameInput").focus();return}
   const pin=$("pinInput").value.trim();
   if(pin.length!==4){$("gateErr").textContent="Escribe el PIN de 4 dígitos";document.querySelector(".pinCapture").focus();return}
   if(!(await pinOk(pin))){
@@ -1105,13 +1105,13 @@ $("gateForm").onsubmit=async e=>{
     if(window.__clearPinBoxes)__clearPinBoxes();return;
   }
   $("gateErr").textContent="";
-  visitor=n;visitorPin=pin;enter();
+  visitor="Dejota";visitorPin=pin;enter();
 };
 $("changeName").onclick=()=>{
   visitor="";visitorPin="";notas=[];closeNotes();paintAllNotesBtns();
   lyricsClosedByUser=true;lyricsSetOpen(false);
   $("main").hidden=true;$("player").hidden=true;$("gate").hidden=false;
-  $("nameInput").value="";document.querySelectorAll(".pinDot").forEach(b=>b.classList.remove("filled"));$("pinInput").value="";$("gateErr").textContent="";$("nameInput").focus();
+  document.querySelectorAll(".pinDot").forEach(b=>b.classList.remove("filled"));$("pinInput").value="";$("gateErr").textContent="";$("pinInput").focus();
 };
 
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
