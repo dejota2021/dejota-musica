@@ -274,12 +274,32 @@ async function readRawBuffer(path) {
         .catch(() => null),
       readRawBufferFs(path).catch(() => null),
     ]);
+    // notas.json: fusionar ambas copias por id (25 dic 2026, «las
+    // anotaciones dejaron de sincronizarse»): una copia vacía con
+    // updatedAt más nuevo ganaba por score y las 13 notas reales
+    // desaparecían del vivo; espacio y página leían cero.
+    if (path === "notas.json" && sb && fs) {
+      try {
+        const a = JSON.parse(sb.toString("utf8")), b = JSON.parse(fs.toString("utf8"));
+        const byId = new Map();
+        for (const n of [...(a.notes || []), ...(b.notes || [])]) {
+          const prev = byId.get(String(n.id));
+          if (!prev || Number(n.updatedAt || 0) > Number(prev.updatedAt || 0) ||
+              (Number(n.updatedAt || 0) === Number(prev.updatedAt || 0) && n.deleted && !prev.deleted))
+            byId.set(String(n.id), n);
+        }
+        return Buffer.from(JSON.stringify({ version: 1,
+          updatedAt: Math.max(Number(a.updatedAt || 0), Number(b.updatedAt || 0)),
+          notes: [...byId.values()] }), "utf8");
+      } catch (e) {}
+    }
     const score = b => {
       if (!b) return -1;
       try {
         const j = JSON.parse(b.toString("utf8"));
         return (j.albums || []).length * 1e12 + (j.tracks || []).length * 1e9 +
-          (j.events || []).length * 1e6 + Number(j.updatedAt || 0) / 1e6;
+          (j.notes || []).length * 1e9 + (j.events || []).length * 1e6 +
+          Number(j.updatedAt || 0) / 1e6;
       } catch (e) { return 0; }
     };
     return score(sb) >= score(fs) ? sb : fs;

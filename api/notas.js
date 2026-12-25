@@ -49,7 +49,7 @@ module.exports = async (req, res) => {
       trackIds: a.trackIds,
     });
     if (r.error) return sendJson(res, 400, { error: r.error });
-    return sendJson(res, 200, { ok: true, notes: publicNotes(r.doc, a.trackIds) });
+    return sendJson(res, 200, { ok: true, notes: publicNotes(r.doc, a.trackIds), notasUpdatedAt: r.doc.updatedAt || 0 });
   } catch (e) {
     sendJson(res, 502, { error: "notas_fallo", detalle: String(e && e.message || e).slice(0, 200) });
   }
