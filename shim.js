@@ -37,6 +37,10 @@ function backendAudio(t){
   return LIVE+"/api/audio?id="+encodeURIComponent(id)+(v?"&v="+encodeURIComponent(v):"")}
 window.__audioSrc=function(t){
   var id=t&&typeof t==="object"?t.id:t;
+  // Guardada offline: suena de la copia completa en este equipo
+  // (sw.js sirve /api/audio desde caché, también en modo avión).
+  if(t&&typeof t==="object"&&window.OfflineMusic&&OfflineMusic.isSaved(t))
+    return OfflineMusic.canonicalUrl(t);
   // Ya espejada en GitHub con ESTA versión: gratis, sin Usage. Nueva o
   // versión cambiada (aún sin espejo): backend en vivo, suena ya en vez
   // de 404 y saltar a la siguiente (Barboza, 25 dic 2026).
@@ -280,6 +284,9 @@ window.fetch=function(input,opts){
   var pin=pinDe(opts);if(pin)lastPin=pin;
   var body=null;try{body=opts&&opts.body&&typeof opts.body==="string"?JSON.parse(opts.body):null}catch(e){}
   switch(u.pathname){
+    case "/api/audio":
+      // Audio guardado offline: lo sirve sw.js desde caché (rangos).
+      return realFetch(input,opts);
     case "/api/espacio":{
       mode="espacio";
       if(method==="GET"){

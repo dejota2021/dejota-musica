@@ -1,0 +1,216 @@
+/* dejota-musica — offline web real (25 dic 2026, Dejota: «activa el
+   offline de versión web»). La canción escuchada 8 s o más se guarda
+   COMPLETA en este navegador, una por una y con prioridad baja, sin
+   competir con el play; punto verde en la fila y reproducción en modo
+   avión desde la copia guardada (sw.js sirve los rangos).
+   Audio NUNCA por Vercel: la copia se baja del m4a ligero de GitHub
+   (jsDelivr/raw) o del propio origen en GitHub Pages. Si la canción
+   aún no está espejada en GitHub, se reintenta luego: nunca se guarda
+   una versión vieja bajo la clave de la nueva.
+   Límite real: la primera vez necesita conexión para guardar. */
+(function () {
+  "use strict";
+  var AUDIO_CACHE = "mood-audio-v1"; // misma caché/clave que la web anterior
+  var saved = new Set(), queued = new Set(), retryAt = {};
+  var queue = [], saving = false, audioEl = null, getCurrent = null,
+      onSaved = null, listenedKey = "", listenedSecs = 0, lastT = 0;
+  var base = "";
+  try { base = new URL(".", document.currentScript.src).href; } catch (e) {}
+
+  if ("serviceWorker" in navigator && base) {
+    navigator.serviceWorker.register(base + "sw.js", { scope: base })
+      .catch(function () {});
+  }
+  if (navigator.storage && navigator.storage.persist) {
+    navigator.storage.persist().catch(function () {});
+  }
+
+  function vOf(t) { return (t.sizeBytes || 0) + "-" + (t.version || 1); }
+  function keyOf(id, v) { return String(id) + "|" + String(v || ""); }
+  function canonicalUrl(t) {
+    return new URL("api/audio?id=" + encodeURIComponent(t.id) +
+      "&v=" + encodeURIComponent(vOf(t)) + "&q=aac192",
+      base || location.href).href;
+  }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  async function scan() {
+    try {
+      var cache = await caches.open(AUDIO_CACHE);
+      var reqs = await cache.keys();
+      for (var i = 0; i < reqs.length; i++) {
+        var u = new URL(reqs[i].url);
+        if (u.searchParams.get("id"))
+          saved.add(keyOf(u.searchParams.get("id"), u.searchParams.get("v")));
+      }
+    } catch (e) {}
+    if (onSaved) onSaved();
+  }
+
+  function bufferedAhead() {
+    if (!audioEl || !audioEl.buffered || !audioEl.buffered.length) return 0;
+    try {
+      return Math.max(0,
+        audioEl.buffered.end(audioEl.buffered.length - 1) - audioEl.currentTime);
+    } catch (e) { return 0; }
+  }
+
+  /* Fuentes permitidas para guardar: GitHub/CDN o el m4a del propio
+     origen (GitHub Pages). Jamás /api/audio de Vercel. */
+  function sourceCandidates(t) {
+    var out = [], src = "";
+    try { src = window.__audioSrc ? window.__audioSrc(t) : ""; } catch (e) {}
+    if (src && src.indexOf("/api/audio") === -1) out.push(src);
+    var gh = "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" +
+      encodeURIComponent(t.id) + ".m4a";
+    var raw = "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/" +
+      encodeURIComponent(t.id) + ".m4a";
+    /* Solo GitHub si el shim confirma que ESTA versión ya está espejada
+       (src de GitHub/origen). Si src es el backend, la ligera de GitHub
+       podría ser la versión anterior: no guardar todavía. */
+    if (src && src.indexOf("/api/audio") === -1) {
+      if (out.indexOf(gh) === -1) out.push(gh);
+      if (out.indexOf(raw) === -1) out.push(raw);
+    }
+    return out;
+  }
+
+  async function fetchComplete(url) {
+    var res = await fetch(url, { priority: "low", mode: "cors" });
+    if (!res.ok || res.status !== 200) throw new Error("HTTP " + res.status);
+    var type = res.headers.get("Content-Type") || "audio/mp4";
+    if (type.indexOf("audio") !== 0 && type.indexOf("octet-stream") === -1)
+      throw new Error("no-audio " + type);
+    var total = Number(res.headers.get("Content-Length") || 0);
+    var blob;
+    if (res.body && res.body.getReader) {
+      var reader = res.body.getReader(), parts = [];
+      for (;;) {
+        while (audioEl && !audioEl.paused && audioEl.readyState < 3 &&
+               !audioEl.ended) await sleep(400);
+        var step = await reader.read();
+        if (step.done) break;
+        parts.push(step.value);
+      }
+      blob = new Blob(parts, { type: type });
+    } else blob = await res.blob();
+    if (!blob.size || (total && blob.size !== total))
+      throw new Error("incompleta");
+    return { blob: blob, type: type };
+  }
+
+  async function saveOne(t) {
+    while (navigator.onLine && audioEl && !audioEl.paused &&
+           audioEl.readyState >= 2 && bufferedAhead() < 20 &&
+           !(audioEl.duration && audioEl.currentTime > audioEl.duration - 5)) {
+      await sleep(1000);
+    }
+    if (!navigator.onLine) throw new Error("offline");
+    var candidates = sourceCandidates(t);
+    if (!candidates.length) throw new Error("sin-espejo-github");
+    var got = null, lastErr = null;
+    for (var i = 0; i < candidates.length && !got; i++) {
+      try { got = await fetchComplete(candidates[i]); }
+      catch (e) { lastErr = e; }
+    }
+    if (!got) throw lastErr || new Error("sin-fuente");
+    var cache = await caches.open(AUDIO_CACHE);
+    await cache.put(canonicalUrl(t), new Response(got.blob, { headers: {
+      "Content-Type": got.type,
+      "Content-Length": String(got.blob.size) } }));
+    saved.add(keyOf(t.id, vOf(t)));
+    var reqs = await cache.keys();
+    for (var j = 0; j < reqs.length; j++) {
+      var u = new URL(reqs[j].url);
+      if (String(u.searchParams.get("id")) === String(t.id) &&
+          u.searchParams.get("v") !== vOf(t)) {
+        await cache.delete(reqs[j]);
+        saved.delete(keyOf(t.id, u.searchParams.get("v")));
+      }
+    }
+    if (onSaved) onSaved();
+  }
+
+  async function pump() {
+    if (saving) return;
+    var t = queue.shift();
+    if (!t) return;
+    saving = true;
+    try { await saveOne(t); delete retryAt[keyOf(t.id, vOf(t))]; }
+    catch (e) { retryAt[keyOf(t.id, vOf(t))] = Date.now() + 60000; }
+    queued.delete(keyOf(t.id, vOf(t)));
+    saving = false;
+    pump();
+  }
+
+  function queueSave(t) {
+    if (!t || t.id == null || !navigator.onLine) return;
+    var k = keyOf(t.id, vOf(t));
+    if (saved.has(k) || queued.has(k)) return;
+    if (retryAt[k] && Date.now() < retryAt[k]) return;
+    queued.add(k);
+    queue.push({ id: t.id, sizeBytes: t.sizeBytes, version: t.version });
+    pump();
+  }
+
+  async function prune(tracks) {
+    try {
+      var cache = await caches.open(AUDIO_CACHE), vigente = {};
+      (tracks || []).forEach(function (t) {
+        if (t && t.id != null) vigente[String(t.id)] = vOf(t);
+      });
+      var reqs = await cache.keys();
+      for (var i = 0; i < reqs.length; i++) {
+        var u = new URL(reqs[i].url), id = String(u.searchParams.get("id"));
+        if (id in vigente && u.searchParams.get("v") !== vigente[id]) {
+          await cache.delete(reqs[i]);
+          saved.delete(keyOf(id, u.searchParams.get("v")));
+        }
+      }
+    } catch (e) {}
+    if (onSaved) onSaved();
+  }
+
+  async function hashPin(scope, pin) {
+    var buf = await crypto.subtle.digest("SHA-256",
+      new TextEncoder().encode("mood2027-offline:" + scope + ":" + pin));
+    return Array.from(new Uint8Array(buf))
+      .map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+  }
+  async function storeVerifier(scope, pin) {
+    try { localStorage.setItem("mood_offline_pin_" + scope, await hashPin(scope, pin)); }
+    catch (e) {}
+  }
+  async function checkVerifier(scope, pin) {
+    try {
+      var stored = localStorage.getItem("mood_offline_pin_" + scope);
+      return !!stored && stored === await hashPin(scope, pin);
+    } catch (e) { return false; }
+  }
+
+  function init(audio, currentFn, savedCb) {
+    audioEl = audio; getCurrent = currentFn; onSaved = savedCb || null;
+    scan();
+    if (!audio) return;
+    audio.addEventListener("timeupdate", function () {
+      var t = getCurrent && getCurrent();
+      if (!t || t.id == null) return;
+      var k = keyOf(t.id, vOf(t));
+      if (k !== listenedKey) {
+        listenedKey = k; listenedSecs = 0; lastT = audio.currentTime; return;
+      }
+      var d = audio.currentTime - lastT;
+      lastT = audio.currentTime;
+      if (!audio.paused && d > 0 && d < 2) listenedSecs += d;
+      if (listenedSecs >= 8) queueSave(t);
+    });
+  }
+
+  window.OfflineMusic = {
+    init: init, queueSave: queueSave, prune: prune,
+    storeVerifier: storeVerifier, checkVerifier: checkVerifier,
+    canonicalUrl: canonicalUrl,
+    isSaved: function (t) { return !!t && saved.has(keyOf(t.id, vOf(t))); },
+    savedCount: function () { return saved.size; }
+  };
+})();
