@@ -71,9 +71,9 @@ module.exports = async (req, res) => {
       if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(c.path)) continue;
       // Directo desde Supabase con URL firmada: los bytes no pasan por
       // Vercel (sin Usage en reproducción) y el rango lo sirve Supabase.
-      const meta = await getMeta(c.path, 2000).catch(() => null);
+      const meta = await Promise.resolve().then(() => getMeta(c.path, 2000)).catch(() => null);
       if (meta && meta.size > 0) {
-        const signed = await sbSignedUrl(c.path, 3600).catch(() => null);
+        const signed = await Promise.resolve().then(() => sbSignedUrl(c.path, 3600)).catch(() => null);
         if (signed) {
           res.statusCode = 302;
           res.setHeader("Location", signed);

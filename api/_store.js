@@ -485,4 +485,4 @@ async function fsPutJsonDoc(id, value) {
   await putDoc(id, { data: { stringValue: JSON.stringify(value) },
     updatedAt: { integerValue: String(Date.now()) } });
 }
-module.exports = { corsHeaders, corsPreflight, readJson, readJsonFresh: fetchJsonFresh, writeJson, putRaw, getRaw, delPaths, readBody, readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, hashOf, fsGetJsonDoc, fsPutJsonDoc, ALBUM_SLUGS, albumSlug, albumPath, coverPath };
+module.exports = { corsHeaders, corsPreflight, readJson, readJsonFresh: fetchJsonFresh, writeJson, putRaw, getRaw, getMeta, sbSignedUrl, delPaths, readBody, readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, hashOf, fsGetJsonDoc, fsPutJsonDoc, ALBUM_SLUGS, albumSlug, albumPath, coverPath };
