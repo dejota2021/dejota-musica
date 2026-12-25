@@ -206,8 +206,59 @@
     });
   }
 
+  /* Portadas offline automáticas (25 dic 2026, Dejota: «guardar en
+     offline las imágenes de todos los álbumes que hay y los próximos
+     que se crean»): cada vez que la biblioteca viva cambia, se bajan
+     en segundo plano las portadas de TODOS los álbumes con foto —
+     incluidos los futuros apenas aparecen — a la misma caché que
+     sirve sw.js en modo avión. Imagen liviana, prioridad baja. */
+  var COVER_CACHE = "mood-data-v2"; // misma caché DATA de sw.js
+  var coversSeen = new Set(), coversBusy = false;
+  function coverUrls() {
+    var urls = [], D = window.__DATA || {};
+    ((D.library && D.library.albums) || []).forEach(function (a) {
+      if (a && a.id != null && a.coverKey && window.__coverSrc)
+        urls.push(window.__coverSrc(a.id));
+    });
+    Object.keys(D.albums || {}).forEach(function (k) {
+      var al = D.albums[k];
+      if (al && al.coverAlbumId != null && al.coverKey && window.__coverSrc)
+        urls.push(window.__coverSrc(al.coverAlbumId));
+    });
+    return urls.filter(function (u, i) { return u && urls.indexOf(u) === i; });
+  }
+  async function cacheCovers() {
+    if (coversBusy || !navigator.onLine || !window.caches) return;
+    var urls = coverUrls().filter(function (u) { return !coversSeen.has(u); });
+    if (!urls.length) return;
+    coversBusy = true;
+    try {
+      var cache = await caches.open(COVER_CACHE);
+      for (var i = 0; i < urls.length; i++) {
+        var u = urls[i];
+        try {
+          if (await cache.match(u)) { coversSeen.add(u); continue; }
+          var res = await fetch(u, { priority: "low", mode: "cors" });
+          if (res.ok) { await cache.put(u, res.clone()); coversSeen.add(u); }
+        } catch (e) {}
+      }
+      /* Limpia versiones viejas de portada que ya no son la vigente. */
+      var vigentes = coverUrls(), reqs = await cache.keys();
+      for (var j = 0; j < reqs.length; j++) {
+        if (/\/api\/cover/.test(new URL(reqs[j].url).pathname) &&
+            vigentes.indexOf(reqs[j].url) === -1)
+          await cache.delete(reqs[j]);
+      }
+    } catch (e) {}
+    coversBusy = false;
+  }
+  document.addEventListener("musica-data", function () {
+    setTimeout(cacheCovers, 800);
+  });
+  setTimeout(cacheCovers, 1500);
+
   window.OfflineMusic = {
-    init: init, queueSave: queueSave, prune: prune,
+    init: init, queueSave: queueSave, prune: prune, cacheCovers: cacheCovers,
     storeVerifier: storeVerifier, checkVerifier: checkVerifier,
     canonicalUrl: canonicalUrl,
     isSaved: function (t) { return !!t && saved.has(keyOf(t.id, vOf(t))); },

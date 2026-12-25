@@ -113,6 +113,12 @@ self.addEventListener("fetch", function (e) {
   if (req.method !== "GET") return;
   var url = new URL(req.url);
 
+  if (/\/api\/cover$/.test(url.pathname)) {
+    /* Portadas de álbumes (también cross-origin desde el backend):
+       red primero, copia offline guardada por offline.js si no hay
+       conexión. Todos los álbumes y los futuros. */
+    e.respondWith(networkFirst(req, DATA)); return;
+  }
   if (url.origin !== self.location.origin) {
     if (/fonts\.(googleapis|gstatic)\.com$/.test(url.hostname) ||
         url.hostname === "drive.google.com") {
