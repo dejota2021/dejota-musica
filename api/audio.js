@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
   corsHeaders(res);
   res.statusCode = 302;
   res.setHeader("Location",
-    "https://dejota2021.github.io/dejota-musica/audio/" +
+    "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" +
     encodeURIComponent(id) + ".m4a");
   res.setHeader("Cache-Control", "public, max-age=300, s-maxage=300");
   res.setHeader("X-Audio-Source", "github-pages-redirect");

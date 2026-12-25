@@ -22,10 +22,10 @@ window.__audioSrc=function(id){
   // Audio SIEMPRE desde GitHub Pages (gratis, sin Usage): en Vercel el
   // m4a no existe (.vercelignore) y Drive directo lo bloquea el navegador
   // (CORP same-site: «no suena nada», 25 dic). Drive queda solo de respaldo.
-  if(__enVercel)return "https://dejota2021.github.io/dejota-musica/audio/"+
+  if(__enVercel)return "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/"+
     encodeURIComponent(id)+".m4a";
   return __base+"audio/"+encodeURIComponent(id)+".m4a"};
-window.__audioFallback=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
+window.__audioFallback=function(id){return "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/"+encodeURIComponent(id)+".m4a"};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
 var snapshotCoverKeys={},liveCoverKeys={};
 function coverKeysDe(lib){var m={};((lib&&lib.albums)||[]).forEach(function(a){
