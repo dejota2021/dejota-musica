@@ -45,10 +45,23 @@ module.exports = async (req, res) => {
       return sendJson(res, 401, { error: "sin_acceso" });
     if (req.method === "DELETE") {
       const b = await readJsonBody(req);
+      // Alias históricos de la misma pestaña: los eventos viejos de
+      // 2027 mood/Sony quedaron con fuente "2027-mood"/"sony" y los de
+      // los links por álbum con "enlace:<codigo>". Limpiar una pestaña
+      // debe borrar AMBAS fuentes o los viejos reaparecen (25 dic 2026).
+      const ALIAS = {
+        "2027-mood": ["2027-mood", "enlace:2027mood"],
+        "enlace:2027mood": ["2027-mood", "enlace:2027mood"],
+        "sony": ["sony", "enlace:sony"],
+        "enlace:sony": ["sony", "enlace:sony"],
+      };
+      const fuentes = new Set(ALIAS[String(b.fuente || "")] || [String(b.fuente || "")]);
       const d = await doc();
-      d.events = d.events.filter(e => e.fuente !== b.fuente);
+      const antes = d.events.length;
+      d.events = d.events.filter(e => !fuentes.has(String(e.fuente || "")));
       await writeJson(PATH, d);
-      return sendJson(res, 200, { ok: true });
+      return sendJson(res, 200, { ok: true, borrados: antes - d.events.length,
+        restantes: d.events.filter(e => fuentes.has(String(e.fuente || ""))).length });
     }
     const url = new URL(req.url, "https://play.dejota.art");
     const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit")) || 500));

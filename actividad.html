@@ -190,9 +190,9 @@ h2{font-size:12px;letter-spacing:.1em}
   </div>
 
   <nav class="tabs" id="tabs" aria-label="Actividad por página">
-    <button class="tab on" data-tab="2027-mood">2027 mood</button>
+    <button class="tab on" data-tab="enlace:2027mood">2027 mood</button>
     <button class="tab" data-tab="espacio">Espacio</button>
-    <button class="tab" data-tab="sony">Sony</button>
+    <button class="tab" data-tab="enlace:sony">SONY CAMPS</button>
   </nav>
 
   <div class="confirm" id="confirmBox" hidden>
@@ -258,8 +258,8 @@ function canonicalName(nombre){
 const ICO_PLAY='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
 const ICO_ENTRADA='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 4h-3v7h-2V7H8l4-4zM5 19h14v2H5z"/></svg>';
 let timer=null,inFlight=false,primera=true,conDatos=false;
-let TAB="2027-mood",TODOS=[];
-const TAB_LABEL={"2027-mood":"2027 mood",espacio:"Espacio",sony:"Sony"};
+let TAB="enlace:2027mood",TODOS=[];
+const TAB_LABEL={"enlace:2027mood":"2027 mood",espacio:"Espacio","enlace:sony":"SONY CAMPS"};
 // Pestaña automática por enlace personalizado con PIN (23 dic 2026,
 // Dejota: «al crear nuevo espacio pin como el de ray, tambien crear
 // automaticamente en actividad la pestaña del album»): cada enlace
@@ -294,12 +294,14 @@ function pintarTabs(enlaces,evs){
 }
 function fuenteDe(e){
   const f=String(e.fuente||"").toLowerCase();
-  if(f==="espacio"||f==="sony"||f==="2027-mood")return f;
+  if(f==="2027-mood")return "enlace:2027mood";
+  if(f==="sony")return "enlace:sony";
+  if(f==="espacio")return f;
   if(/^enlace:[a-z0-9][a-z0-9-]{1,39}$/.test(f))return f;
   const a=String(e.album||"").toLowerCase();
-  if(a.includes("sony"))return "sony";
+  if(a.includes("sony"))return "enlace:sony";
   if(a==="espacio")return "espacio";
-  return "2027-mood";
+  return "enlace:2027mood";
 }
 const vistos=new Set(),nuevos=new Set();
 let alertTimer=null;
@@ -371,7 +373,7 @@ function pintar(evs){
   $("totEntradas").textContent=entradas.length;
   $("totPlays").textContent=plays.length;
   $("totPersonas").textContent=personas.size;
-  const canciones=TAB==="2027-mood"?[...BASE]:[]; // enlaces: solo lo que sonó ahí
+  const canciones=TAB==="enlace:2027mood"?[...BASE]:[]; // enlaces: solo lo que sonó ahí
   plays.forEach(e=>{if(e.cancion&&e.cancion!=="—"&&!canciones.includes(e.cancion))canciones.push(e.cancion)});
   const conteo=c=>plays.filter(e=>e.cancion===c).length;
   const maxP=Math.max(1,...canciones.map(conteo));
@@ -394,11 +396,14 @@ async function limpiar(){
     const r=await fetch("/api/actividad",{method:"DELETE",headers:{"x-pin":PIN,"Content-Type":"application/json"},
       body:JSON.stringify({fuente:TAB})});
     if(!r.ok)throw new Error(r.status);
+    const res=await r.json().catch(()=>({}));
+    if(res.restantes>0)throw new Error("quedan "+res.restantes);
     TODOS=TODOS.filter(e=>e.fuente!==TAB);
     $("alertBox").hidden=true;
     pintar([]);
     $("liveText").textContent="En vivo · "+horaBogota();
     $("msg").textContent="Actividad de "+(TAB_LABEL[TAB]||TAB)+" limpia · 0 entradas · 0 plays · 0 personas";
+    cargar();
   }catch(e){
     $("msg").textContent="No se pudo limpiar la actividad. Intenta de nuevo.";
   }finally{
