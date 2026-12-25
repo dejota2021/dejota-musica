@@ -42,9 +42,34 @@ async function getLinks() {
 async function putLinks(links) {
   await writeJson(PATH, { links });
 }
+// Links fijos por álbum (25 dic 2026, Dejota): play.dejota.art/<album>
+// solo reproducir ese álbum, ingreso con nombre + clave propia (solo
+// hash aquí, nunca la clave). Cada ingreso/play va a Actividad con
+// fuente enlace:<codigo> y su pestaña.
+const ALBUM_LINKS = {
+  "2027mood": { albumId: 2, title: "2027 mood" },
+  "sony": { albumId: 3, title: "SONY CAMPS" },
+  "catalogo": { albumId: 4, title: "CATALOGO" },
+  "3m3": { albumId: 5, title: "3M3" },
+};
+const ALBUM_LINK_PIN_HASH = "cc9d3460aa78cbca9580408d974903407e6e49de7548c3444a21c50224c36f77";
+function albumLinkPinOk(pin) {
+  pin = String(pin || "");
+  return /^\d{4}$/.test(pin) &&
+    crypto.createHash("sha256").update("albumlink:" + pin).digest("hex") === ALBUM_LINK_PIN_HASH;
+}
+function albumLink(code) {
+  const a = ALBUM_LINKS[code];
+  if (!a) return null;
+  return { code, kind: "album", albumId: a.albumId, listId: null,
+    trackId: null, playlistId: null, title: a.title, active: true,
+    pinHash: null, albumLink: true };
+}
 async function findLink(code) {
   code = normalizeCode(code);
   if (!codeOk(code)) return null;
+  const fixed = albumLink(code);
+  if (fixed) return fixed;
   const links = await getLinks();
   return links.find(l => l.code === code && l.active !== false) || null;
 }
@@ -57,8 +82,8 @@ function publicLink(l) {
     listId: l.listId == null ? null : l.listId,
     trackId: l.trackId == null ? null : l.trackId,
     playlistId: l.playlistId == null ? null : l.playlistId,
-    hasPin: !!l.pinHash, active: l.active !== false,
-    url: "https://musica.dejota.art/" + l.code,
+    hasPin: !!l.pinHash || !!l.albumLink, active: l.active !== false,
+    url: (l.albumLink ? "https://play.dejota.art/" : "https://musica.dejota.art/") + l.code,
   };
 }
 
@@ -189,4 +214,5 @@ async function resolveAlbum(link) {
 module.exports = {
   normalizeCode, codeOk, pinHash, getLinks, findLink, publicLink,
   saveLink, deactivateLink, resolveAlbum,
+  ALBUM_LINKS, albumLink, albumLinkPinOk,
 };

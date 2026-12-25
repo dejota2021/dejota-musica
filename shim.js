@@ -354,10 +354,19 @@ window.fetch=function(input,opts){
           .catch(function(){return json({ok:true,notes:notaLocalOp(body)})});}
       return Promise.resolve(json({ok:true,notes:notasLocal()}));}
     case "/api/actividad":
-      if(method==="GET")return Promise.resolve(json({events:[],enlaces:[]}));
-      return Promise.resolve(json({ok:true}));
-    case "/api/enlaces":
-      return Promise.resolve(json({ok:true,general:true}));
+    case "/api/enlaces":{
+      // Actividad y verificación de clave van al backend en vivo:
+      // ingreso/play de cada link por álbum llega al espacio Actividad.
+      var cab2={"Content-Type":"application/json"};
+      if(pin||lastPin)cab2["x-pin"]=pin||lastPin;
+      return realFetch(LIVE+u.pathname+u.search,{method:method,headers:cab2,
+          body:method==="GET"?undefined:(opts&&opts.body),keepalive:true})
+        .then(function(r){return r.json().catch(function(){return{}}).then(function(j){
+          return json(j,r.status)})})
+        .catch(function(){
+          if(u.pathname==="/api/actividad"&&method==="GET")
+            return json({events:[],enlaces:[]});
+          return json({ok:true})});}
     default:return Promise.resolve(json({ok:true}));
   }
 };

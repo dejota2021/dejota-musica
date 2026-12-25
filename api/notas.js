@@ -8,7 +8,7 @@
 // enlace. Sin acceso válido no se lee ni se escribe nada.
 const { readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, corsPreflight } = require("./_store");
 const { getNotasDoc, applyNoteOp, publicNotes } = require("./_notas");
-const { findLink, resolveAlbum, pinHash } = require("./_enlaces");
+const { findLink, resolveAlbum, pinHash, albumLinkPinOk } = require("./_enlaces");
 module.exports.config = { api: { bodyParser: false } };
 
 async function auth(req, enlaceCode) {
@@ -17,8 +17,9 @@ async function auth(req, enlaceCode) {
   if (enlaceCode) {
     const link = await findLink(enlaceCode).catch(() => null);
     const pin = String(req.headers["x-pin"] || "");
-    if (link && link.pinHash && /^\d{4}$/.test(pin) &&
-        pinHash(link.code, pin) === link.pinHash) {
+    if (link && ((link.pinHash && /^\d{4}$/.test(pin) &&
+        pinHash(link.code, pin) === link.pinHash) ||
+        (link.albumLink && albumLinkPinOk(pin)))) {
       const album = await resolveAlbum(link).catch(() => null);
       if (album) return {
         ok: true, canDeleteAny: false,

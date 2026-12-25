@@ -1,0 +1,66 @@
+// Actividad (ingresos y plays) sincronizada con el espacio Actividad:
+// POST registra {nombre, evento, cancion, album, fuente, enlaceTitulo,
+// dispositivo} + ciudad/país aproximados de Vercel (sin IP guardada).
+// GET/DELETE solo con PIN interno. Pestaña por fuente enlace:<codigo>.
+const { readJsonFresh, writeJson, readJsonBody, pinOk, espacioPinOk, syncOk, sendJson, corsPreflight } = require("./_store");
+const { ALBUM_LINKS, albumLink, publicLink, getLinks } = require("./_enlaces");
+module.exports.config = { api: { bodyParser: false } };
+const PATH = "actividad.json";
+async function doc() {
+  const d = await readJsonFresh(PATH).catch(() => null);
+  return d && Array.isArray(d.events) ? d : { events: [] };
+}
+function geo(req) {
+  const dec = v => { try { return decodeURIComponent(String(v || "")); } catch (e) { return String(v || ""); } };
+  return { ciudad: dec(req.headers["x-vercel-ip-city"]).slice(0, 80),
+           pais: dec(req.headers["x-vercel-ip-country"]).slice(0, 80) };
+}
+module.exports = async (req, res) => {
+  if (corsPreflight(req, res)) return;
+  try {
+    if (req.method === "POST") {
+      const b = await readJsonBody(req);
+      const evento = b.evento === "play" ? "play" : b.evento === "entrada" ? "entrada" : "";
+      if (!evento) return sendJson(res, 400, { error: "evento_no_valido" });
+      const d = await doc();
+      const ev = {
+        id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+        nombre: String(b.nombre || "").slice(0, 80),
+        evento,
+        cancion: String(b.cancion || "—").slice(0, 160),
+        album: String(b.album || "").slice(0, 120),
+        fuente: String(b.fuente || "2027-mood").slice(0, 60),
+        enlaceTitulo: String(b.enlaceTitulo || "").slice(0, 120),
+        dispositivo: String(b.dispositivo || "").slice(0, 80),
+        horaBogota: String(b.horaBogota || "").slice(0, 60),
+        ts: Number(b.ts) || Date.now(),
+        ...geo(req),
+      };
+      d.events.push(ev);
+      if (d.events.length > 1000) d.events = d.events.slice(-1000);
+      await writeJson(PATH, d);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (!(pinOk(req) || espacioPinOk(req) || syncOk(req)))
+      return sendJson(res, 401, { error: "sin_acceso" });
+    if (req.method === "DELETE") {
+      const b = await readJsonBody(req);
+      const d = await doc();
+      d.events = d.events.filter(e => e.fuente !== b.fuente);
+      await writeJson(PATH, d);
+      return sendJson(res, 200, { ok: true });
+    }
+    const url = new URL(req.url, "https://play.dejota.art");
+    const limit = Math.min(1000, Math.max(1, Number(url.searchParams.get("limit")) || 500));
+    const d = await doc();
+    const fixed = Object.keys(ALBUM_LINKS).map(c => publicLink(albumLink(c)));
+    const custom = (await getLinks().catch(() => []))
+      .filter(l => l.active !== false).map(publicLink);
+    return sendJson(res, 200, {
+      events: d.events.slice(-limit),
+      enlaces: fixed.concat(custom),
+    });
+  } catch (e) {
+    sendJson(res, 502, { error: "actividad_fallo", detalle: String(e && e.message || e).slice(0, 200) });
+  }
+};
