@@ -163,6 +163,14 @@ def main():
     args = dict(REPO, path="data.js",
                 message="Espejo del espacio Playlist de música",
                 content=nuevo)
+    g = subprocess.run([GH, "call-read-tool", "--name", "get_file_contents",
+                        "--arguments-json", json.dumps(
+                            {"owner": REPO["owner"], "repo": REPO["repo"],
+                             "path": "data.js"})],
+                       capture_output=True, text=True)
+    m = re.search(r"SHA: ([0-9a-f]{40})", g.stdout)
+    if m:
+        args["sha"] = m.group(1)
     r = subprocess.run([GH, "call-tool", "--name", "create_or_update_file",
                         "--arguments-json", json.dumps(args)],
                        capture_output=True, text=True)
