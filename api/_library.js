@@ -3,7 +3,7 @@
 // library.json en Blob: {version,source,updatedAt,albums,tracks,playlists,
 // pending}. Los álbumes públicos 2027 mood / SONY CAMPS se derivan de aquí
 // para que principal y /sony-camps sigan igual que siempre.
-const { readJson, writeJson, delPaths, ALBUM_SLUGS, albumPath } = require("./_store");
+const { readJson, readJsonFresh, writeJson, delPaths, ALBUM_SLUGS, albumPath } = require("./_store");
 
 const LIB_PATH = "library.json";
 const slugOf = a => a.slug || (a.title === "2027 mood" ? "2027-mood" : a.title === "SONY CAMPS" ? "sony-camps" : null);
@@ -21,7 +21,7 @@ async function synthesize() {
   return { version: 1, source: "espacio", updatedAt: Date.now(), albums, tracks, playlists, pending: [] };
 }
 async function getLibrary() {
-  const lib = await readJson(LIB_PATH, 2000);
+  const lib = await readJsonFresh(LIB_PATH).catch(() => null);
   if (lib && Array.isArray(lib.albums) && lib.albums.length) return lib;
   // Biblioteca vacía/ilegible (23 dic 2026: /espacio sin álbumes): reconstruir
   // desde los álbumes publicados antes que mostrar cero álbumes.

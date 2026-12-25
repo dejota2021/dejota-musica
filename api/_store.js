@@ -262,8 +262,9 @@ async function readRawBuffer(path) {
     // vieja ~20 s (enlace creado «no existe»). readRawBuffer solo lee JSON.
     const r = await fetch(sbAuthUrl(path) + "?v=" + Date.now(),
       { headers: sbHeaders(), cache: "no-store" }).catch(() => null);
-    if (!r || !r.ok) return null;
-    return Buffer.from(await r.arrayBuffer());
+    if (r && r.ok) return Buffer.from(await r.arrayBuffer());
+    // Supabase caído/cuota (25 dic 2026: biblioteca y actividad en cero):
+    // caer a la copia Firestore en vez de devolver vacío.
   }
   const meta = await getMeta(path, 0);
   if (!meta || !meta.chunks) return null;
@@ -289,9 +290,14 @@ async function putRaw(path, body, contentType) {
   const prev = await getMeta(path, 0).catch(() => null);
   if (prev && prev.hash === hash && prev.size === buf.length) return { url: null, skipped: true };
   if (sbEnabled()) {
-    await sbPut(path, buf, contentType, hash);
-    metaCache.set(path, { at: Date.now(), meta: { size: buf.length, hash, contentType } });
-    return { url: null };
+    try {
+      await sbPut(path, buf, contentType, hash);
+      metaCache.set(path, { at: Date.now(), meta: { size: buf.length, hash, contentType } });
+      return { url: null };
+    } catch (e) {
+      // Supabase caído/cuota: escribir en Firestore, no perder el dato.
+      console.error("supabase put fallo, respaldo firestore", path, String(e && e.message || e).slice(0, 160));
+    }
   }
   const chunks = Math.max(1, Math.ceil(buf.length / CHUNK));
   for (let i = 0; i < chunks; i++) {
