@@ -170,6 +170,9 @@ def main():
                        "sony-camps": album_view("sony-camps", sony_alb)},
             "lyrics": {"tracks": [lyr[k] for k in sorted(lyr, key=int)]},
             "notas": notas, "audio": audio, "covers": covers}
+    # Piso anti-vacío del backend: snapshot de biblioteca para api/_library.
+    open(os.path.join(BASE, "api", "_snapshot.json"), "w",
+         encoding="utf-8").write(json.dumps(library, ensure_ascii=False))
     nuevo = "window.__DATA=" + json.dumps(data, ensure_ascii=False) + ";\n"
     viejo = open(DATA, encoding="utf-8").read()
     print(f"espejo: {len(albums)} álbumes, {len(tracks)} canciones, "

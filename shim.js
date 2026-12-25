@@ -315,7 +315,21 @@ window.fetch=function(input,opts){
       if(enlace){enlaceSeen=enlace;
         return realFetch(LIVE+"/api/album?enlace="+encodeURIComponent(enlace),{cache:"no-store"})
           .then(function(r){return r.ok?r.json():null})
-          .then(function(a){return a?json(a):json({error:"enlace_no_existe"},404)})
+          .then(function(a){
+            if(a&&(a.tracks||[]).length)return json(a);
+            // Anti-vacío: backend sin biblioteca (cuota) no deja el link
+            // en 0 canciones; se pinta desde el espejo data.js.
+            var ids={"2027mood":2,"sony":3,"catalogo":4,"3m3":5};
+            var lib=D.library||{},alb=(lib.albums||[]).find(function(x){
+              return String(x.id)===String(ids[enlace])});
+            if(alb){var ts=(lib.tracks||[]).filter(function(t){
+                return String(t.albumId)===String(alb.id)})
+              .sort(function(x,y){return (x.position||0)-(y.position||0)});
+              if(ts.length)return json({slug:enlace,title:alb.title,
+                artist:alb.artist||"Dejota",coverKey:alb.coverKey||null,
+                coverAlbumId:alb.id,tracks:ts,lists:(lib.playlists||[])
+                .filter(function(p){return String(p.albumId)===String(alb.id)})})}
+            return a?json(a):json({error:"enlace_no_existe"},404)})
           .catch(function(){return json({error:"enlace_no_existe"},404)})}
       albumSlugSeen=u.searchParams.get("album")==="sony-camps"?"sony-camps":"2027-mood";
       sondearVivo();

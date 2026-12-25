@@ -20,14 +20,48 @@ async function synthesize() {
   }
   return { version: 1, source: "espacio", updatedAt: Date.now(), albums, tracks, playlists, pending: [] };
 }
+let SNAPSHOT = null;
+try { SNAPSHOT = require("./_snapshot.json"); } catch (e) {}
+// Piso anti-vacío (25 dic 2026: links por álbum en 0 canciones porque el
+// almacén vivo devolvía biblioteca vacía por cuota, aunque el espejo
+// data.js tenía 4 álbumes/19): lo que falte en vivo se rellena desde el
+// snapshot del espejo; lo vivo manda donde existe.
+function conPiso(lib) {
+  if (!SNAPSHOT || !Array.isArray(SNAPSHOT.albums)) return lib;
+  lib = lib && Array.isArray(lib.albums) ? lib
+    : { version: 1, albums: [], tracks: [], playlists: [], pending: [] };
+  lib.tracks = lib.tracks || []; lib.playlists = lib.playlists || [];
+  const haveA = new Set(lib.albums.map(a => String(a.id)));
+  const missing = SNAPSHOT.albums.filter(a => !haveA.has(String(a.id)));
+  if (missing.length) {
+    const ids = new Set(missing.map(a => String(a.id)));
+    lib.albums = lib.albums.concat(missing)
+      .sort((a, b) => (a.position || 0) - (b.position || 0));
+    const haveT = new Set(lib.tracks.map(t => String(t.id)));
+    lib.tracks = lib.tracks.concat((SNAPSHOT.tracks || []).filter(t =>
+      ids.has(String(t.albumId)) && !haveT.has(String(t.id))));
+    const haveP = new Set(lib.playlists.map(p => String(p.id)));
+    lib.playlists = lib.playlists.concat((SNAPSHOT.playlists || []).filter(p =>
+      ids.has(String(p.albumId)) && !haveP.has(String(p.id))));
+  }
+  // Álbum presente pero sin canciones en vivo: rellenar las del espejo.
+  for (const a of lib.albums) {
+    if (!lib.tracks.some(t => String(t.albumId) === String(a.id))) {
+      const haveT = new Set(lib.tracks.map(t => String(t.id)));
+      lib.tracks = lib.tracks.concat((SNAPSHOT.tracks || []).filter(t =>
+        String(t.albumId) === String(a.id) && !haveT.has(String(t.id))));
+    }
+  }
+  return lib;
+}
 async function getLibrary() {
   const lib = await readJsonFresh(LIB_PATH).catch(() => null);
-  if (lib && Array.isArray(lib.albums) && lib.albums.length) return lib;
+  if (lib && Array.isArray(lib.albums) && lib.albums.length) return conPiso(lib);
   // Biblioteca vacía/ilegible (23 dic 2026: /espacio sin álbumes): reconstruir
   // desde los álbumes publicados antes que mostrar cero álbumes.
   const syn = await synthesize();
-  if (syn.albums.length) return syn;
-  return lib && Array.isArray(lib.albums) ? lib : syn;
+  if (syn.albums.length) return conPiso(syn);
+  return conPiso(lib && Array.isArray(lib.albums) ? lib : syn);
 }
 function normalize(lib) {
   lib.albums = (lib.albums || []).map((a, i) => ({ ...a, slug: slugOf(a), position: a.position == null ? i : a.position }));
