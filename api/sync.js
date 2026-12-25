@@ -13,6 +13,7 @@ module.exports.config = { api: { bodyParser: false } };
 // Anota la ligera en el álbum web que contenga la canción (2027 mood o
 // SONY CAMPS), para que /api/audio la sirva.
 async function annotateLight(id, size, path, len, url) {
+  let found = null;
   for (const slug of ALBUM_SLUGS) {
     const album = await readJson(albumPath(slug), 0);
     if (!album || !album.tracks) continue;
@@ -20,14 +21,17 @@ async function annotateLight(id, size, path, len, url) {
     if (t) {
       t.lightPath = path; t.lightSrcSizeBytes = Number(size); t.lightSizeBytes = len; if (url) t.lightUrl = url;
       await writeJson(albumPath(slug), album);
-      return slug;
+      found = slug;
     }
   }
   const lib = await getLibrary().catch(() => null);
   const lt = lib && lib.tracks.find(x => String(x.id) === String(id));
-  if (lt) { lt.lightPath = path; lt.lightSrcSizeBytes = Number(size); lt.lightSizeBytes = len; if (url) lt.lightUrl = url;
-    await saveLibrary(lib, lib.source || "espacio"); return "library"; }
-  return null;
+  if (lt && !(lt.lightPath === path && Number(lt.lightSrcSizeBytes) === Number(size))) {
+    lt.lightPath = path; lt.lightSrcSizeBytes = Number(size); lt.lightSizeBytes = len; if (url) lt.lightUrl = url;
+    await saveLibrary(lib, lib.source || "espacio");
+    found = found || "library";
+  }
+  return found;
 }
 
 module.exports = async (req, res) => {
@@ -67,10 +71,6 @@ module.exports = async (req, res) => {
           letrasTemp: "letras-temp/" + id + ".bin", pending: "pending/" + id + ".wav" }[kind];
         if (paths) await delPaths([paths]);
         return sendJson(res, 200, { ok: true });
-      }
-      if (kind !== "cover" && kind !== "muteFoto") {
-        req.resume(); // descartar sin guardar: cero bytes de audio en Vercel
-        return sendJson(res, 200, { ok: true, skipped: "audio_fuera_de_vercel", kind });
       }
       const body = await readBody(req);
       if (!body.length) return sendJson(res, 400, { error: "sin_cuerpo" });
@@ -115,12 +115,54 @@ module.exports = async (req, res) => {
       }
       return sendJson(res, 200, { ok: true, path, size: body.length, url: put && put.url, coverKey });
     }
+    if (req.method === "GET" && url.searchParams.get("resumen") === "1") {
+      // Resumen vivo para los hooks de segundos (letra/ligera/Drive/
+      // espejo): ids y firmas, sin bajar letras ni biblioteca enteras.
+      const [library, lyrics, cola, notas] = await Promise.all([
+        getLibrary().catch(() => null),
+        readJson("lyrics.json", 1000).catch(() => null),
+        readJson("cola-letras.json", 1000).catch(() => null),
+        getNotasDoc().catch(() => ({ updatedAt: 0, notes: [] })),
+      ]);
+      const tracks = (library && library.tracks) || [];
+      const sizeById = new Map(tracks.map(t => [String(t.id), Number(t.sizeBytes)]));
+      const lyricState = {};
+      for (const e of ((lyrics && lyrics.tracks) || [])) {
+        const complete = (e.lines || []).length > 0 &&
+          (e.edited || Number(e.srcSizeBytes) === sizeById.get(String(e.id)));
+        lyricState[String(e.id)] = complete ? "lista" : ("progreso:" + (e.progress || 0));
+      }
+      const missingLyrics = tracks
+        .filter(t => lyricState[String(t.id)] !== "lista")
+        .map(t => String(t.id));
+      const missingLight = tracks
+        .filter(t => !(t.lightPath && Number(t.lightSrcSizeBytes) === Number(t.sizeBytes)))
+        .map(t => String(t.id));
+      const crypto = require("crypto");
+      const sig = crypto.createHash("sha256").update(JSON.stringify({
+        u: library && library.updatedAt,
+        t: tracks.map(t => [t.id, t.albumId, t.title, t.sizeBytes, t.version || 1, t.position, t.lightPath || ""]),
+        a: ((library && library.albums) || []).map(a => [a.id, a.title, a.coverKey || "", a.position]),
+        p: (library && library.playlists) || [],
+        l: lyricState,
+        n: notas.updatedAt || 0,
+      })).digest("hex").slice(0, 24);
+      return sendJson(res, 200, {
+        ok: true, sig,
+        libraryUpdatedAt: (library && library.updatedAt) || 0,
+        trackCount: tracks.length,
+        missingLyrics, missingLight,
+        cola: ((cola && cola.tracks) || []).map(t => String(t.id)),
+        pending: ((library && library.pending) || []).length,
+        notasUpdatedAt: notas.updatedAt || 0,
+      });
+    }
     if (req.method === "GET") { // estado para hooks/tools
       const [album, sonyCamps, lyrics, cola, biblioteca, reproduciendo, library, driveIndex] = await Promise.all([
         readJson("album.json", 2000), readJson(albumPath("sony-camps"), 2000),
-        readJson("lyrics.json", 20000),
-        readJson("cola-letras.json", 20000), readJson("biblioteca-letras.json", 20000),
-        readJson("reproduciendo.json", 20000), getLibrary().catch(() => null),
+        readJson("lyrics.json", 1000),
+        readJson("cola-letras.json", 1000), readJson("biblioteca-letras.json", 1000),
+        readJson("reproduciendo.json", 1000), getLibrary().catch(() => null),
         readJson("drive-index.json", 2000).catch(() => null)]);
       const enlaces = (await getLinks().catch(() => [])).map(publicLink);
       const notas = await getNotasDoc().catch(() => ({ version: 1, updatedAt: 0, notes: [] }));
@@ -212,8 +254,6 @@ module.exports = async (req, res) => {
       case "biblioteca": return sendJson(res, 200, { ok: true, changed: await writeJson("biblioteca-letras.json", b.biblioteca || { tracks: [] }) });
       case "reproduciendo": return sendJson(res, 200, { ok: true, changed: await writeJson("reproduciendo.json", b.reproduciendo || {}) });
       case "assemble": {
-        return sendJson(res, 200, { ok: true, skipped: "audio_fuera_de_vercel" });
-        // eslint-disable-next-line no-unreachable
         // Subida por partes de 2 MB (límite de cuerpo de función Vercel 4,5 MB):
         // el espacio/tools suben parts/<id>-<size>/<i>.bin y aquí se arma el
         // archivo completo en Blob y se borran las partes.

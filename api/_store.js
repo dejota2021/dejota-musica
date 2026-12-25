@@ -426,7 +426,8 @@ function espacioPinOk(req) {
 function corsHeaders(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-pin, Authorization");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, x-pin, Authorization, Range");
+  res.setHeader("Access-Control-Expose-Headers", "Content-Range, Accept-Ranges, Content-Length, X-Audio-Source, X-Cover-Source");
   res.setHeader("Access-Control-Max-Age", "86400");
 }
 function corsPreflight(req, res) {

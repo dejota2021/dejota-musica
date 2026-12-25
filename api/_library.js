@@ -102,9 +102,21 @@ async function saveLibrary(input, source, force) {
   }
   // Biblioteca/cola de letras al día con todas las canciones.
   await writeJson("biblioteca-letras.json", { tracks: lib.tracks.map(t => ({ id: String(t.id), sizeBytes: t.sizeBytes })) });
-  const lyrics = await readJson("lyrics.json", 20000);
-  const have = new Set(((lyrics && lyrics.tracks) || []).filter(t => (t.lines || []).length).map(t => String(t.id)));
-  const cola = lib.tracks.filter(t => !have.has(String(t.id))).map(t => ({ id: String(t.id), sizeBytes: t.sizeBytes }));
+  const lyrics = await readJson("lyrics.json", 1000);
+  const have = new Set(((lyrics && lyrics.tracks) || []).filter(t => (t.lines || []).length && (t.edited || Number(t.srcSizeBytes) === Number((lib.tracks.find(x => String(x.id) === String(t.id)) || {}).sizeBytes))).map(t => String(t.id)));
+  const prevCola = await readJson("cola-letras.json", 0).catch(() => null);
+  const missing = new Map(lib.tracks.filter(t => !have.has(String(t.id)))
+    .map(t => [String(t.id), t]));
+  const cola = [];
+  for (const e of ((prevCola && prevCola.tracks) || [])) {
+    const t = missing.get(String(e.id));
+    if (t) { cola.push({ ...e, sizeBytes: t.sizeBytes }); missing.delete(String(e.id)); }
+  }
+  for (const t of missing.values()) {
+    cola.push({ id: String(t.id), albumId: t.albumId, title: t.title,
+      sizeBytes: t.sizeBytes, durationSecs: t.durationSecs || null,
+      updatedAt: new Date().toISOString() });
+  }
   await writeJson("cola-letras.json", { tracks: cola });
   return { changed, library: lib, gone: gone.length };
 }

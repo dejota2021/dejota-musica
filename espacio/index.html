@@ -363,8 +363,8 @@ let __blobRetryFor="";
 audio.addEventListener("error",()=>{const src=audio.dataset.src;
   if(!src||__blobRetryFor===src||audio.src.startsWith("blob:"))return;
   __blobRetryFor=src;
-  const fb=window.__audioFallback&&currentId?window.__audioFallback(currentId):"";
-  const target=fb&&src.indexOf("/audio/")>-1?fb:src;
+  const fb=window.__audioFallback&&currentId?window.__audioFallback(trackById(currentId)||currentId,src):"";
+  const target=fb&&fb!==src?fb:src;
   if(target!==src){audio.crossOrigin="anonymous";audio.src=target;audio.play().catch(()=>{});return}
   fetch(src).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()})
     .then(b=>{audio.src=URL.createObjectURL(b);audio.play().catch(()=>{})})
@@ -377,7 +377,7 @@ const hueOf=s=>[...String(s||"?")].reduce((a,c)=>a+c.charCodeAt(0),0)%360;
 const phStyle=s=>`background:linear-gradient(135deg,hsl(${hueOf(s)} 65% 42%),hsl(${(hueOf(s)+50)%360} 70% 28%))`;
 const fmtDur=s=>{s=Math.round(s||0);const h=Math.floor(s/3600),m=Math.round(s%3600/60);return h?h+" h "+m+" min":m+" min"};
 const coverUrl=a=>a?window.__coverSrc(a.id):"assets/portada.jpg";
-const audioUrl=t=>window.__audioSrc(t.id);
+const audioUrl=t=>window.__audioSrc(t);
 const vbadge=t=>{const v=Math.round(Number(t&&t.version)||1);return v>=2?`<span class="vbadge">Versión ${v}</span>`:""};
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2600)}
 /* Actividad de /espacio (23 dic 2026, Dejota: contar también los ingresos
@@ -430,10 +430,9 @@ $("#gateForm").addEventListener("submit",async e=>{e.preventDefault();PIN=$("#co
   catch(err){$("#gateErr").textContent="PIN incorrecto, intenta de nuevo";PIN="";if(window.__clearPinBoxes)__clearPinBoxes()}});
 async function poll(){if(document.hidden||!lib)return;
   try{const d=await api("/api/espacio");
-    const notasSig=JSON.stringify(d.notas||[]);
-    if(d.library.updatedAt>lib.updatedAt){lib=d.library;lyrics=d.lyrics||lyrics;notas=d.notas||notas;render();renderPlayer()}
-    else{lyrics=d.lyrics||lyrics;
-      if(notasSig!==JSON.stringify(notas)){notas=d.notas||[];render()}}}catch(e){}}
+    const sig=x=>JSON.stringify(x||null);
+    const cambio=sig(d.library)!==sig(lib)||sig(d.lyrics)!==sig(lyrics)||sig(d.notas)!==sig(notas);
+    if(cambio){lib=d.library;lyrics=d.lyrics||lyrics;notas=d.notas||[];render();renderPlayer()}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 /* ---------- vistas ---------- */
 function sortedAlbums(){return [...lib.albums].sort((a,b)=>(a.position||0)-(b.position||0))}

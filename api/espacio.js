@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
       return sendJson(res, 400, { error: "kind" });
     }
     if (req.method === "GET") {
-      const [library, lyrics, idx, notasDoc] = await Promise.all([getLibrary(), readJson("lyrics.json", 20000), getDriveIndex().catch(() => null),
+      const [library, lyrics, idx, notasDoc] = await Promise.all([getLibrary(), readJson("lyrics.json", 1000), getDriveIndex().catch(() => null),
         getNotasDoc().catch(() => ({ notes: [] }))]);
       if (idx && idx.durations && library && library.tracks)
         for (const t of library.tracks)

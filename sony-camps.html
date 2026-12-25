@@ -17,8 +17,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&display=swap" rel="stylesheet">
-<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48 64x64">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" href="favicon.ico?v=2" sizes="16x16 32x32 48x48 64x64">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=2">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
@@ -395,8 +395,8 @@ let __blobRetryFor="";
 audio.addEventListener("error",()=>{const src=audio.dataset.src;
   if(!src||__blobRetryFor===src||audio.src.startsWith("blob:"))return;
   __blobRetryFor=src;
-  const fb=window.__audioFallback&&currentId?window.__audioFallback(currentId):"";
-  const target=fb&&src.indexOf("/audio/")>-1?fb:src;
+  const fb=window.__audioFallback&&idx>=0&&TRACKS[idx]?window.__audioFallback(TRACKS[idx],src):"";
+  const target=fb&&fb!==src?fb:src;
   if(target!==src){audio.crossOrigin="anonymous";audio.src=target;audio.play().catch(()=>{});return}
   fetch(src).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()})
     .then(b=>{audio.src=URL.createObjectURL(b);audio.play().catch(()=>{})})
@@ -793,7 +793,7 @@ async function albumLoop(){
   let wait;
   if(ok&&albumLoaded){albumRetryMs=5000;wait=3000}
   else{wait=albumRetryMs;albumRetryMs=Math.min(albumRetryMs*2,60000)}
-  if(++refreshTick%3===0)loadLyrics();
+  loadLyrics();
   if(visitor)loadNotas();
   setTimeout(()=>{if(document.hidden){setTimeout(albumLoop,5000)}else albumLoop()},wait);
 }
@@ -822,7 +822,7 @@ function setMedia(t){
 function streamSrc(t){
   if(t.src)return t.src;
   if(t.lightUrl&&Number(t.lightSrcSizeBytes)===Number(t.sizeBytes))return t.lightUrl;
-  return window.__audioSrc(t.id);
+  return window.__audioSrc(t);
 }
 const LOCAL_SRC={}; // sin MP3 en Vercel (25 dic 2026): audio en Drive via /api/audio
 let announcePending=false;
@@ -1040,7 +1040,8 @@ audio.addEventListener("error",async()=>{
   if(idx<0||audio.dataset.fallback==="1")return;
   const t=TRACKS[idx];audio.dataset.fallback="1";
   try{
-    const src=LOCAL_SRC[t.title];if(!src)throw new Error("sin respaldo local");
+    const src=window.__audioFallback?window.__audioFallback(t,audio.dataset.src):"";
+    if(!src||src===audio.dataset.src)throw new Error("sin respaldo");
     if(TRACKS[idx]!==t)return;
     audio.src=src;audio.dataset.src=src;audio.play().catch(()=>{});
   }catch(e){setLoading(false)}

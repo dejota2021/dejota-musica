@@ -1,4 +1,8 @@
-// Shim página música: snapshot data.js (espejo) + backend vivo instantáneo.
+// Shim página música: TODO EN VIVO DESDE EL BACKEND (25 dic 2026,
+// Dejota eligió esta opción: «segundos»). El snapshot data.js (espejo)
+// solo pinta el primer instante y sirve de respaldo sin conexión; en
+// cuanto el backend responde, biblioteca, orden, fotos, letras y notas
+// mandan desde ahí, sin esperar espejo ni redespliegue.
 // Vivo: https://dejota-musica.vercel.app/api (JSON liviano, CORS abierto,
 // mismo PIN de siempre capturado de las llamadas de la propia página).
 // Sondeo cada 3 s solo con la pestaña visible: si cambió biblioteca
@@ -18,14 +22,34 @@ var realFetch=window.fetch.bind(window);
 var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=media";
 var __base=(function(){try{return new URL(".",document.currentScript.src).href}catch(e){return ""}})();
 var __enVercel=/\.vercel\.app$/.test(location.hostname);
-window.__audioSrc=function(id){
-  // Audio SIEMPRE desde GitHub Pages (gratis, sin Usage): en Vercel el
-  // m4a no existe (.vercelignore) y Drive directo lo bloquea el navegador
-  // (CORP same-site: «no suena nada», 25 dic). Drive queda solo de respaldo.
+var snapshotTrackSig={};
+function trackSig(t){return t?String(t.sizeBytes||"")+":"+(t.version||1):""}
+function snapshotSigs(lib){var m={};((lib&&lib.tracks)||[]).forEach(function(t){
+  if(t&&t.id!=null)m[String(t.id)]=trackSig(t)});return m}
+snapshotTrackSig=snapshotSigs(D.library);
+function githubAudio(id){
   if(__enVercel)return "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/"+
     encodeURIComponent(id)+".m4a";
-  return __base+"audio/"+encodeURIComponent(id)+".m4a"};
-window.__audioFallback=function(id){return "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/"+encodeURIComponent(id)+".m4a"};
+  return __base+"audio/"+encodeURIComponent(id)+".m4a"}
+function backendAudio(t){
+  var id=t&&typeof t==="object"?t.id:t;
+  var v=t&&typeof t==="object"&&t.sizeBytes?t.sizeBytes+"-"+(t.version||1):"";
+  return LIVE+"/api/audio?id="+encodeURIComponent(id)+(v?"&v="+encodeURIComponent(v):"")}
+window.__audioSrc=function(t){
+  var id=t&&typeof t==="object"?t.id:t;
+  // Ya espejada en GitHub con ESTA versión: gratis, sin Usage. Nueva o
+  // versión cambiada (aún sin espejo): backend en vivo, suena ya en vez
+  // de 404 y saltar a la siguiente (Barboza, 25 dic 2026).
+  var espejada=t&&typeof t==="object"&&D.audio&&D.audio[String(id)]&&
+    snapshotTrackSig[String(id)]===trackSig(t);
+  return espejada?githubAudio(id):backendAudio(t)};
+window.__audioFallback=function(t,src){
+  var id=t&&typeof t==="object"?t.id:t;
+  // Si falló el backend, GitHub; si falló GitHub, el backend.
+  if(src&&src.indexOf("/api/audio")>-1)
+    return "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/"+
+      encodeURIComponent(id)+".m4a";
+  return backendAudio(t)};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
 var snapshotCoverKeys={},liveCoverKeys={};
 function coverKeysDe(lib){var m={};((lib&&lib.albums)||[]).forEach(function(a){
@@ -33,11 +57,12 @@ function coverKeysDe(lib){var m={};((lib&&lib.albums)||[]).forEach(function(a){
 snapshotCoverKeys=coverKeysDe(D.library);
 window.__coverSrc=function(key){
   var k=String(key),lv=liveCoverKeys[k];
-  if(lv&&String(lv)!==String(snapshotCoverKeys[k]||""))
-    return LIVE+"/api/cover?albumId="+encodeURIComponent(k)+"&v="+encodeURIComponent(lv);
+  // Foto viva del backend apenas se conoce su coverKey: cambiar la
+  // portada en el espacio se ve en la página en el siguiente sondeo,
+  // sin esperar a que el espejo copie la foto a Drive/GitHub.
+  if(lv)return LIVE+"/api/cover?albumId="+encodeURIComponent(k)+"&v="+encodeURIComponent(lv);
   var f=(D.covers||{})[k];
   if(f)return "https://drive.google.com/thumbnail?id="+encodeURIComponent(f)+"&sz=w512";
-  if(lv)return LIVE+"/api/cover?albumId="+encodeURIComponent(k)+"&v="+encodeURIComponent(lv);
   return __fallbackCover};
 function json(obj,status){return new Response(JSON.stringify(obj),{status:status||200,headers:{"Content-Type":"application/json"}})}
 /* Notas: la base es el espejo/vivo fresco (lo borrado desaparece y nunca
@@ -101,20 +126,29 @@ function aplicarNotas(notas,updatedAt){
       return !ids[String(n.id)]}))}
   if(ts){liveNotasUpdatedAt=Math.max(liveNotasUpdatedAt,ts);baseNotasTs=Math.max(baseNotasTs,ts)}
   liveAplicado=true}
+function fusionarLetras(vivas){
+  // La letra viva manda; el snapshot solo rellena una lista que el
+  // backend aún no tenga (respaldo), nunca pisa progreso ni edición.
+  if(!vivas||!Array.isArray(vivas.tracks))return D.lyrics;
+  var porId={},out=[];
+  vivas.tracks.forEach(function(t){if(t&&t.id!=null){porId[String(t.id)]=1;out.push(t)}});
+  ((D.lyrics||{}).tracks||[]).forEach(function(t){
+    if(t&&t.id!=null&&!porId[String(t.id)]&&(t.lines||[]).length)out.push(t)});
+  return {tracks:out}}
 function aplicarEspacio(d){
   if(!d||typeof d!=="object")return;
   var lib=d.library;
   if(lib&&((lib.albums||[]).length||(lib.tracks||[]).length)){
     var upd=Number(lib.updatedAt||0),cur=Number((D.library||{}).updatedAt||0);
-    if(upd>=cur||libSig(lib)===libSig(D.library)){
-      // updatedAt monótono para que la página detecte el cambio y
-      // re-renderice aunque el reloj del servidor venga igual.
-      if(libSig(lib)!==libSig(D.library)&&upd<=cur)lib=Object.assign({},lib,{updatedAt:cur+1});
-      D.library=lib;libAplicada=true;liveLibUpdatedAt=Math.max(liveLibUpdatedAt,upd);
-      liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(lib));
-      liveAplicado=true}}
-  if(d.lyrics&&Array.isArray(d.lyrics.tracks)&&
-     (d.lyrics.tracks.length||!((D.lyrics||{}).tracks||[]).length))D.lyrics=d.lyrics;
+    // Backend en vivo = fuente de verdad. Antes se rechazaba si el
+    // espejo traía un updatedAt mayor y la página quedaba con la foto
+    // y el orden viejos («sigue sin actualizar imagen», 25 dic 2026).
+    if(libSig(lib)!==libSig(D.library)&&upd<=cur)
+      lib=Object.assign({},lib,{updatedAt:cur+1});
+    D.library=lib;libAplicada=true;liveLibUpdatedAt=Math.max(liveLibUpdatedAt,upd);
+    liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(lib));
+    liveAplicado=true}
+  if(d.lyrics&&Array.isArray(d.lyrics.tracks))D.lyrics=fusionarLetras(d.lyrics);
   aplicarNotas(d.notas,d.notasUpdatedAt);
   quizaDespachar()}
 function aplicarAlbum(slug,album){
@@ -189,6 +223,13 @@ function sondearVivo(){
       .then(function(r){return r.ok?r.json():null})
       .then(function(j){if(j){vivoResponde=true;aplicarNotas(j.notes,j.notasUpdatedAt);quizaDespachar();migrarDiffLocal()}})
       .catch(function(){}));
+    // Letra viva también en la página de álbum: antes solo venía del
+    // snapshot del espejo y tardaba minutos tras generarse.
+    jobs.push(realFetch(LIVE+"/api/lyrics",{cache:"no-store"})
+      .then(function(r){return r.ok?r.json():null})
+      .then(function(j){if(j&&Array.isArray(j.tracks)){
+        D.lyrics=fusionarLetras(j);liveAplicado=true;quizaDespachar()}})
+      .catch(function(){}));
     Promise.all(jobs).then(fin,fin);
   }}
 window.__pollLive=sondearVivo;
@@ -207,16 +248,17 @@ window.__pollData=function(){
       if(sig===__dataSig)return;
       __dataSig=sig;
       snapshotCoverKeys=coverKeysDe(nd.library);snapshotNotas=(nd.notas||[]).slice();
+      snapshotTrackSig=snapshotSigs(nd.library);
       var libViva=D.library,notasVivas=D.notas,lyricsVivas=D.lyrics;
       D=nd;
-      if(liveAplicado&&liveLibUpdatedAt>Number((nd.library||{}).updatedAt||0))D.library=libViva;
+      if(liveAplicado)D.library=libViva;
       if(liveAplicado&&liveNotasUpdatedAt>=notasMaxTs(nd.notas))D.notas=notasVivas;
       else baseNotasTs=Math.max(baseNotasTs,notasMaxTs(nd.notas));
       if(liveAplicado&&((lyricsVivas||{}).tracks||[]).length>
          ((nd.lyrics||{}).tracks||[]).length)D.lyrics=lyricsVivas;
       window.__DATA=D;quizaDespachar();
     }).catch(function(){})};
-setInterval(window.__pollData,20000);
+setInterval(window.__pollData,5000);
 document.addEventListener("visibilitychange",function(){
   if(!document.hidden){sondearVivo();window.__pollData()}});
 function pinDe(opts){
@@ -271,7 +313,13 @@ window.fetch=function(input,opts){
       albumSlugSeen=u.searchParams.get("album")==="sony-camps"?"sony-camps":"2027-mood";
       sondearVivo();
       return Promise.resolve(json((D.albums||{})[albumSlugSeen]||{tracks:[]}));}
-    case "/api/lyrics":return Promise.resolve(json(D.lyrics||{tracks:[]}));
+    case "/api/lyrics":
+      return realFetch(LIVE+"/api/lyrics",{cache:"no-store"})
+        .then(function(r){return r.ok?r.json():null})
+        .then(function(j){
+          if(j&&Array.isArray(j.tracks)){D.lyrics=fusionarLetras(j);return json(D.lyrics)}
+          return json(D.lyrics||{tracks:[]})})
+        .catch(function(){return json(D.lyrics||{tracks:[]})});
     case "/api/notas":{
       if(method==="GET"){
         if(mode!=="espacio"){mode="album";
