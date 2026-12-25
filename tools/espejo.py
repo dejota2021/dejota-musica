@@ -342,19 +342,42 @@ def git_sync(message):
     tracked = set(_git("ls-files", check=False).stdout.split())
     paths = [x for x in paths if os.path.exists(os.path.join(BASE, x))
              or any(t == x or t.startswith(x + "/") for t in tracked)]
-    _git("add", "-A", *paths)
-    if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
-        # Empujar igual si hay commits locales sin subir (25 dic 2026:
-        # un push rechazado dejaba el arreglo sin desplegar en Vercel).
-        ahead = _git("rev-list", "--count", "origin/main..HEAD", check=False).stdout.strip()
-        if ahead and ahead != "0":
-            _git("push", "origin", "main"); print("git push ok (commits pendientes)")
+    # Carrera con commits manuales en esta misma repo (25 dic 2026:
+    # «cannot lock ref HEAD: is at ad7573b but expected f067a79»): otro
+    # proceso puede commitear entre el add y el commit del espejo y git
+    # aborta el update del ref. Reintentar sobre el HEAD nuevo; si ese
+    # commit ya incluyó lo staged, la siguiente vuelta lo ve sin cambios
+    # y solo empuja lo pendiente. Igual con un push rechazado por un
+    # remoto que avanzó: fetch + rebase y reintento.
+    for intento in range(3):
+        _git("add", "-A", *paths)
+        if _git("diff", "--cached", "--quiet", check=False).returncode == 0:
+            # Empujar igual si hay commits locales sin subir (25 dic 2026:
+            # un push rechazado dejaba el arreglo sin desplegar en Vercel).
+            ahead = _git("rev-list", "--count", "origin/main..HEAD",
+                         check=False).stdout.strip()
+            if not ahead or ahead == "0":
+                print("git: sin cambios que subir")
+                return
         else:
-            print("git: sin cambios que subir")
-        return
-    _git("commit", "-m", message)
-    _git("push", "origin", "main")
-    print("git push ok (sin tarjetas)")
+            r = _git("commit", "-m", message, check=False)
+            if r.returncode != 0:
+                print(f"git commit en carrera (intento {intento + 1}): "
+                      f"{r.stderr.strip()[:200]}")
+                time.sleep(1)
+                continue
+        r = _git("push", "origin", "main", check=False)
+        if r.returncode == 0:
+            print("git push ok (sin tarjetas)")
+            return
+        print(f"git push rechazado (intento {intento + 1}): "
+              f"{r.stderr.strip()[:200]}")
+        _git("fetch", "origin", "main", check=False)
+        if _git("rebase", "origin/main", check=False).returncode != 0:
+            _git("rebase", "--abort", check=False)
+            raise RuntimeError("git_sync: rebase con conflicto contra "
+                               "origin/main; repo dejado limpio sin empujar")
+    raise RuntimeError("git_sync: no se pudo commitear/empujar tras 3 intentos")
 
 
 if __name__ == "__main__":
