@@ -74,6 +74,14 @@ def main():
     if not albums or not tracks:
         print("snapshot vacío: no toco nada (candado anti-vacío)"); return
     cur = load_current()
+    # Candado anti-parcial (25 dic 2026): una lectura parcial del backend
+    # (2 o 1 álbum) no puede pisar la biblioteca completa ya publicada.
+    cur_alb = (cur.get("library") or {}).get("albums") or []
+    cur_trk = (cur.get("library") or {}).get("tracks") or []
+    if len(albums) < len(cur_alb) or len(tracks) < len(cur_trk):
+        print(f"snapshot parcial ({len(albums)} álbumes/{len(tracks)} canciones "
+              f"< {len(cur_alb)}/{len(cur_trk)} publicados): no toco nada")
+        return
 
     subs = json.load(open(DRIVE_STATE))["subs"]
     light = by_suffix_id(drive_files(subs["light"]), "m4a")
