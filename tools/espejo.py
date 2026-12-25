@@ -302,15 +302,26 @@ def sync_audio(tracks, audio_ids, light_files):
             print(f"audio {tid}: ya no está en Drive; "
                   "conservo la copia de la repo")
             continue
-        if fid == "backend":
-            sys.path.insert(0, os.path.expanduser("~/workspace/2027-mood-vercel/tools"))
-            import almacen
-            data = almacen.bajar(
-                f"/api/sync?kind=raw&path=light/{tid}-{t['sizeBytes']}.m4a")
-            with open(local, "wb") as fh:
-                fh.write(data)
-        else:
-            _download_light(fid, local)
+        # Un fid que Drive lista pero aún no sirve (404 transitorio al
+        # propagar el compartido, 25 dic 2026) no bloquea todo el espejo:
+        # se conserva la copia local si existe, no se actualiza el sello
+        # y la siguiente corrida reintenta esa canción.
+        try:
+            if fid == "backend":
+                sys.path.insert(0, os.path.expanduser("~/workspace/2027-mood-vercel/tools"))
+                import almacen
+                data = almacen.bajar(
+                    f"/api/sync?kind=raw&path=light/{tid}-{t['sizeBytes']}.m4a")
+                with open(local + ".part", "wb") as fh:
+                    fh.write(data)
+                os.replace(local + ".part", local)
+            else:
+                _download_light(fid, local)
+        except Exception as e:
+            print(f"audio {tid}: descarga falló ({e}); "
+                  + ("conservo la copia de la repo" if os.path.exists(local)
+                     else "sin copia local, reintento en la próxima corrida"))
+            continue
         manifest[tid] = stamp
         changed.append(tid)
     for tid in list(manifest):
