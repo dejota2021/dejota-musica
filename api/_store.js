@@ -252,7 +252,7 @@ async function readRawBuffer(path) {
   if (!meta || !meta.chunks) return null;
   const parts = [];
   for (let i = 0; i < meta.chunks; i++) {
-    const c = await getChunk(path, i, fresh);
+    const c = await getChunk(path, i, true); // fresco: JSON mutable, sin caché de trozos
     if (!c) return null;
     parts.push(c);
   }
