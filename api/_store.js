@@ -230,7 +230,15 @@ async function getMeta(path, maxAgeMs) {
   const hit = metaCache.get(path);
   if (hit && Date.now() - hit.at < (maxAgeMs == null ? 60000 : maxAgeMs)) return hit.meta;
   if (sbEnabled()) {
-    const meta = await sbGetMeta(path);
+    let meta = await sbGetMeta(path);
+    // Doble copia binaria (25 dic 2026, «Y QUE BENJI» trabada en 99%):
+    // Supabase acepta escritura pero su lectura está en cuota; la copia
+    // Firestore es la legible. Si Supabase no da hash/trozos, manda la
+    // meta de Firestore para que getRaw pueda caer a ella.
+    if (!meta || !meta.hash) {
+      const fs = await getMetaFs(path).catch(() => null);
+      if (fs && fs.chunks) meta = { ...(meta || {}), ...fs };
+    }
     metaCache.set(path, { at: Date.now(), meta });
     return meta;
   }
@@ -339,13 +347,20 @@ async function putRaw(path, body, contentType) {
   if (cachedMeta && cachedMeta.meta && cachedMeta.meta.hash === hash &&
       cachedMeta.meta.size === buf.length) return { url: null, skipped: true };
   const prev = await getMeta(path, 0).catch(() => null);
-  if (prev && prev.hash === hash && prev.size === buf.length) return { url: null, skipped: true };
+  const prevFs = sbEnabled() ? await getMetaFs(path).catch(() => null) : prev;
+  if (prev && prev.hash === hash && prev.size === buf.length &&
+      prevFs && prevFs.hash === hash && prevFs.size === buf.length)
+    return { url: null, skipped: true };
   if (sbEnabled()) {
     try {
-      await sbPut(path, buf, contentType, hash);
+      if (!(prev && prev.hash === hash && prev.size === buf.length))
+        await sbPut(path, buf, contentType, hash);
       metaCache.set(path, { at: Date.now(), meta: { size: buf.length, hash, contentType } });
-      if (!path.endsWith(".json")) return { url: null };
-      // JSON: también a Firestore (doble copia, ver readRawBuffer).
+      // Doble copia SIEMPRE, también binarios/partes/letrasTemp: era
+      // solo JSON y el audio nuevo quedaba escrito en Supabase pero
+      // ilegible por cuota -> assemble 502, sync en 99%, sin letra.
+      if (prevFs && prevFs.hash === hash && prevFs.size === buf.length)
+        return { url: null };
     } catch (e) {
       // Supabase caído/cuota: escribir en Firestore, no perder el dato.
       console.error("supabase put fallo, respaldo firestore", path, String(e && e.message || e).slice(0, 160));
@@ -398,8 +413,14 @@ async function getRaw(path, headers, opts) {
     const r = await fetch(fresh ? sbAuthUrl(path) + "?v=" + Date.now() : sbObjUrl(path),
       { headers: sbHeaders(ranged ? { Range: "bytes=" + start + "-" + end } : {}),
         cache: fresh ? "no-store" : undefined }).catch(() => null);
-    if (!r || (!r.ok && r.status !== 206))
-      return { statusCode: r ? r.status : 502, stream: null };
+    if (!r || (!r.ok && r.status !== 206)) {
+      // Supabase ilegible por cuota: caer a la copia Firestore (abajo)
+      // en vez de 502. Sin copia, se devuelve el error de Supabase.
+      const fsMeta = await getMetaFs(path).catch(() => null);
+      if (!fsMeta || !fsMeta.chunks)
+        return { statusCode: r ? r.status : 502, stream: null };
+      meta = fsMeta;
+    } else {
     let stream = r.body;
     if (ranged && r.status === 200) {
       // Respaldo si el origen ignoró el Range: recortar en flujo.
@@ -420,6 +441,7 @@ async function getRaw(path, headers, opts) {
     return { statusCode: ranged ? 206 : 200, stream, blob: { size: total },
       contentRange: ranged ? "bytes " + start + "-" + end + "/" + total : null,
       rangeStart: start, rangeEnd: end };
+    }
   }
   const firstChunk = Math.floor(start / CHUNK);
   const lastChunk = Math.floor(end / CHUNK);
@@ -448,8 +470,7 @@ async function delPaths(paths) {
   if (sbEnabled()) await sbDelete(paths);
   for (const path of paths) {
     try {
-      if (sbEnabled()) throw new Error("solo_supabase");
-      const meta = await getMeta(path, 0).catch(() => null);
+      const meta = await getMetaFs(path).catch(() => null);
       const n = meta ? meta.chunks : 0;
       await deleteDoc(docId(path));
       for (let i = 0; i < n; i++) await deleteDoc(docId(path) + "__" + i);
