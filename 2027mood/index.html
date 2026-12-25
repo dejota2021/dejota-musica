@@ -119,6 +119,8 @@ body.lyrics-lock{overflow:hidden}
 #playBtn svg{width:20px;height:20px}
 #icoPlay{margin-left:2px}
 #icoSpin{animation:spin .8s linear infinite}
+#playBtn svg[hidden]{display:none!important}
+#playBtn svg:not([hidden]){display:block}
 @keyframes spin{to{transform:rotate(360deg)}}
 .track .spin{position:absolute;right:58px;top:50%;margin-top:-8px;width:16px;height:16px;color:var(--accent);animation:spin .8s linear infinite}
 .track .spin svg{width:100%;height:100%;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;display:block}
@@ -1058,8 +1060,11 @@ $("playBtn").onclick=()=>{
 };
 $("prevBtn").onclick=()=>play(idx<0?0:(idx-1+TRACKS.length)%TRACKS.length,true);
 $("nextBtn").onclick=()=>play(idx<0?0:(idx+1)%TRACKS.length,true);
-audio.onplay=()=>{lyricsKick();$("icoSpin").hidden=true;$("icoPlay").hidden=true;$("icoPause").hidden=false;$("playBtn").setAttribute("aria-label","Pausar");if("mediaSession" in navigator)navigator.mediaSession.playbackState="playing"};
-audio.onpause=()=>{$("icoSpin").hidden=true;setLoading(false);$("icoPlay").hidden=false;$("icoPause").hidden=true;$("playBtn").setAttribute("aria-label","Reproducir");if("mediaSession" in navigator)navigator.mediaSession.playbackState="paused"};
+function syncPlayIcon(){const playing=!audio.paused&&!audio.ended;const sp=$("icoSpin"),pl=$("icoPlay"),pa=$("icoPause");if(sp&&!sp.hidden&&playing){sp.hidden=true}if(pl){pl.hidden=playing;pl.style.display=playing?"none":"block"}if(pa){pa.hidden=!playing;pa.style.display=playing?"block":"none"}$("playBtn").setAttribute("aria-label",playing?"Pausar":"Reproducir");$("playBtn").setAttribute("aria-pressed",playing?"true":"false");if("mediaSession" in navigator)navigator.mediaSession.playbackState=playing?"playing":"paused"}
+audio.onplay=()=>{lyricsKick();syncPlayIcon()};
+audio.addEventListener("playing",syncPlayIcon);
+audio.onpause=()=>{setLoading(false);syncPlayIcon()};
+audio.addEventListener("ended",syncPlayIcon);
 audio.onended=()=>{if(idx<0||!TRACKS.length)return;play((idx+1)%TRACKS.length,true,true)};
 audio.addEventListener("seeked",()=>lyricsSync(true));
 audio.ontimeupdate=()=>{
