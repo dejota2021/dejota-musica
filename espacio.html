@@ -363,6 +363,9 @@ let __blobRetryFor="";
 audio.addEventListener("error",()=>{const src=audio.dataset.src;
   if(!src||__blobRetryFor===src||audio.src.startsWith("blob:"))return;
   __blobRetryFor=src;
+  const fb=window.__audioFallback&&currentId?window.__audioFallback(currentId):"";
+  const target=fb&&src.indexOf("/audio/")>-1?fb:src;
+  if(target!==src){audio.crossOrigin="anonymous";audio.src=target;audio.play().catch(()=>{});return}
   fetch(src).then(r=>{if(!r.ok)throw new Error(r.status);return r.blob()})
     .then(b=>{audio.src=URL.createObjectURL(b);audio.play().catch(()=>{})})
     .catch(()=>{})});

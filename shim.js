@@ -7,7 +7,12 @@
 (function(){
 var D=window.__DATA||{};
 var drive=id=>"https://drive.usercontent.google.com/download?id="+encodeURIComponent(id)+"&export=media";
-window.__audioSrc=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
+/* Audio ligero AAC en la propia repo (mismo origen, CDN de GitHub Pages):
+   arranque tipo Spotify, sin CORP de Drive y cero Usage de Vercel.
+   Drive queda solo como respaldo si falta el archivo local. */
+var __base=(function(){try{return new URL(".",document.currentScript.src).href}catch(e){return ""}})();
+window.__audioSrc=function(id){return (D.audio||{})[String(id)]?__base+"audio/"+encodeURIComponent(id)+".m4a":""};
+window.__audioFallback=function(id){var f=(D.audio||{})[String(id)];return f?drive(f):""};
 var __fallbackCover=(function(){try{return new URL("assets/portada.jpg",document.currentScript.src).href}catch(e){return "assets/portada.jpg"}})();
 window.__coverSrc=function(key){var f=(D.covers||{})[String(key)];
   return f?"https://drive.google.com/thumbnail?id="+encodeURIComponent(f)+"&sz=w512":__fallbackCover};
