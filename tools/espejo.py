@@ -218,23 +218,29 @@ MANIFEST = os.path.join(BASE, "tools", ".estado", "audio-manifest.json")
 
 
 def _download_light(fid, dest):
+    # A un .part y reemplazo al final (25 dic 2026): un 404 o corte a
+    # mitad de descarga no puede truncar la copia buena ya espejada.
     url = f"https://drive.usercontent.google.com/download?id={fid}&export=media"
     req = _url.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with _url.urlopen(req, timeout=180) as r, open(dest, "wb") as f:
+    part = dest + ".part"
+    with _url.urlopen(req, timeout=180) as r, open(part, "wb") as f:
         while True:
             b = r.read(1 << 20)
             if not b:
                 break
             f.write(b)
     # Si no es m4a (p. ej. mp3 320), pasar a AAC ligero 192k faststart.
-    with open(dest, "rb") as f:
+    with open(part, "rb") as f:
         head = f.read(12)
     if b"ftyp" not in head:
         tmp = dest + ".new.m4a"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", dest,
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", part,
                         "-c:a", "aac", "-b:a", "192k",
                         "-movflags", "+faststart", tmp], check=True)
+        os.remove(part)
         os.replace(tmp, dest)
+    else:
+        os.replace(part, dest)
 
 
 def _push_paths(paths, message):
