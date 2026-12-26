@@ -29,28 +29,34 @@ module.exports = async (req, res) => {
   try {
     if (req.method === "POST") {
       const b = await readJsonBody(req);
-      const evento = b.evento === "play" ? "play" : b.evento === "entrada" ? "entrada" : "";
-      if (!evento) return sendJson(res, 400, { error: "evento_no_valido" });
+      // Lote público (26 dic 2026, KV al 90%): {eventos:[...]} se
+      // registra con UNA lectura y UNA escritura, no una por play.
+      const lote = Array.isArray(b.eventos) ? b.eventos.slice(0, 50) : [b];
+      const validos = lote.filter(x => x &&
+        (x.evento === "play" || x.evento === "entrada"));
+      if (!validos.length) return sendJson(res, 400, { error: "evento_no_valido" });
       const d = await doc();
-      const ev = {
+      const g = geo(req);
+      for (const x of validos) d.events.push({
         id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
-        nombre: String(b.nombre || "").slice(0, 80),
-        evento,
-        cancion: String(b.cancion || "—").slice(0, 160),
-        album: String(b.album || "").slice(0, 120),
-        fuente: String(b.fuente || "2027-mood").slice(0, 60),
-        enlaceTitulo: String(b.enlaceTitulo || "").slice(0, 120),
-        dispositivo: String(b.dispositivo || "").slice(0, 80),
-        horaBogota: String(b.horaBogota || "").slice(0, 60),
-        ts: Number(b.ts) || Date.now(),
-        ...geo(req),
-      };
-      d.events.push(ev); d.updatedAt = Date.now();
+        nombre: String(x.nombre || "").slice(0, 80),
+        evento: x.evento,
+        cancion: String(x.cancion || "—").slice(0, 160),
+        album: String(x.album || "").slice(0, 120),
+        fuente: String(x.fuente || "2027-mood").slice(0, 60),
+        enlaceTitulo: String(x.enlaceTitulo || "").slice(0, 120),
+        dispositivo: String(x.dispositivo || "").slice(0, 80),
+        horaBogota: String(x.horaBogota || "").slice(0, 60),
+        ts: Number(x.ts) || Date.now(),
+        ...g,
+      });
+      d.updatedAt = Date.now();
       if (d.events.length > 1000) d.events = d.events.slice(-1000);
       await writeJson(PATH, d);
       // La página dejota.art saluda con nombre+ciudad (25 dic 2026):
       // se devuelve la ciudad/país aproximados ya detectados, sin IP.
-      return sendJson(res, 200, { ok: true, ciudad: ev.ciudad, pais: ev.pais });
+      return sendJson(res, 200, { ok: true, batch: Array.isArray(b.eventos),
+        n: validos.length, ciudad: g.ciudad, pais: g.pais });
     }
     if (!(pinOk(req) || espacioPinOk(req) || syncOk(req)))
       return sendJson(res, 401, { error: "sin_acceso" });

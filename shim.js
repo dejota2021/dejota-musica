@@ -282,27 +282,12 @@ function sondearVivo(){
       .then(function(r){return r.ok?r.json():null})
       .then(function(d){if(d){vivoResponde=true;aplicarEspacio(d);migrarDiffLocal()}})
       .catch(function(){}).then(fin,fin);
-  }else{ // album público + notas con PIN
-    var q=enlaceSeen?"enlace="+encodeURIComponent(enlaceSeen)
-      :"album="+encodeURIComponent(albumSlugSeen);
-    var jobs=[realFetch(LIVE+"/api/album?"+q,{cache:"no-store"})
-      .then(function(r){return r.ok?r.json():null})
-      .then(function(a){if(a&&!enlaceSeen)aplicarAlbum(albumSlugSeen,a);
-        else if(a){D.__enlaceAlbum=a;liveAplicado=true;quizaDespachar()}})
-      .catch(function(){})];
-    if(lastPin)jobs.push(realFetch(LIVE+"/api/notas"+(enlaceSeen?"?enlace="+encodeURIComponent(enlaceSeen):""),
-        {headers:cab,cache:"no-store"})
-      .then(function(r){return r.ok?r.json():null})
-      .then(function(j){if(j){vivoResponde=true;aplicarNotas(j.notes,j.notasUpdatedAt);quizaDespachar();migrarDiffLocal()}})
-      .catch(function(){}));
-    // Letra viva también en la página de álbum: antes solo venía del
-    // snapshot del espejo y tardaba minutos tras generarse.
-    jobs.push(realFetch(LIVE+"/api/lyrics",{cache:"no-store"})
-      .then(function(r){return r.ok?r.json():null})
-      .then(function(j){if(j&&Array.isArray(j.tracks)){
-        D.lyrics=fusionarLetras(j);liveAplicado=true;quizaDespachar()}})
-      .catch(function(){}));
-    Promise.all(jobs).then(fin,fin);
+  }else{ // álbum público: lectura SOLO desde GitHub (26 dic 2026,
+    // «salida inmediata» aprobada por Dejota tras KV al 90%): escuchar
+    // no golpea Cloudflare KV. Biblioteca, letras y notas vienen del
+    // data.js que el espejo publica solo; el backend solo recibe
+    // escrituras (anotación, actividad en lote, clave de enlace).
+    fin();window.__pollData();
   }}
 window.__pollLive=sondearVivo;
 /* Sin lecturas cada 3 s (25 dic 2026, Dejota: nada de comprar
@@ -311,10 +296,13 @@ window.__pollLive=sondearVivo;
    (anotaciones, actividad) ya disparan solo cuando suceden. */
 /* Tiempo real espejo: refresca data.js solo, sin recargar ni cortar el
    audio. Lo vivo más nuevo que el snapshot se conserva encima. */
-var __dataSig=JSON.stringify(D);
+var __dataSig=JSON.stringify(D),__pollDataAt=0;
 window.__pollData=function(){
   if(document.hidden)return;
-  realFetch(__base+"data.js?t="+Date.now(),{cache:"no-store"})
+  var ahora=Date.now();
+  if(ahora-__pollDataAt<20000)return; // foco/visibilidad en ráfaga no martilla GitHub
+  __pollDataAt=ahora;
+  realFetch("https://dejota2021.github.io/dejota-musica/data.js?t="+ahora,{cache:"no-store"})
     .then(function(r){return r.ok?r.text():""})
     .then(function(t){
       var m=t.match(/^window\.__DATA=([\s\S]*);?\s*$/);if(!m)return;
@@ -326,10 +314,13 @@ window.__pollData=function(){
       snapshotTrackSig=snapshotSigs(nd.library);
       var libViva=D.library,notasVivas=D.notas,lyricsVivas=D.lyrics;
       D=nd;
-      if(liveAplicado)D.library=libViva;
+      // Solo el espacio interno conserva lo vivo encima del espejo; en
+      // público manda el data.js recién publicado (si no, una nota
+      // escrita aquí congelaba biblioteca y letras viejas).
+      if(mode==="espacio"&&liveAplicado)D.library=libViva;
       if(liveAplicado&&liveNotasUpdatedAt>=notasMaxTs(nd.notas))D.notas=notasVivas;
       else baseNotasTs=Math.max(baseNotasTs,notasMaxTs(nd.notas));
-      if(liveAplicado&&((lyricsVivas||{}).tracks||[]).length>
+      if(mode==="espacio"&&liveAplicado&&((lyricsVivas||{}).tracks||[]).length>
          ((nd.lyrics||{}).tracks||[]).length)D.lyrics=lyricsVivas;
       window.__DATA=D;quizaDespachar();
     }).catch(function(){})};
@@ -349,6 +340,33 @@ function tipoDe(opts){
     if(typeof h.get==="function")return h.get("Content-Type")||"application/json";
     return h["Content-Type"]||h["content-type"]||"application/json"}
   catch(e){return"application/json"}}
+
+/* Actividad pública en lote (26 dic 2026): entrada/plays se acumulan
+   y se escriben en UNA sola operación (máx. 30 s, 8 eventos, o al
+   ocultar/salir de la página), en vez de leer+escribir KV por play.
+   Backend viejo sin lote responde 400 sin tocar KV y se reenvía uno a
+   uno: nada se pierde antes del despliegue a Vercel. El espacio
+   interno sigue registrando al instante. */
+var __ruta=location.pathname.replace(/^\/dejota-musica/,"");
+var __interno=/^\/(espacio|actividad)(\.html)?(\/|$)/.test(__ruta)||
+  __ruta==="/"||__ruta==="/index.html"||__ruta==="";
+var __actCola=[],__actTimer=null;
+function __actFlush(){
+  if(__actTimer){clearTimeout(__actTimer);__actTimer=null}
+  if(!__actCola.length)return;
+  var lote=__actCola.splice(0,__actCola.length);
+  realFetch(LIVE+"/api/actividad",{method:"POST",keepalive:true,
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({eventos:lote})})
+    .then(function(r){return r.json().catch(function(){return{}}).then(function(j){
+      if(r.ok&&j.batch)return;
+      lote.forEach(function(ev){realFetch(LIVE+"/api/actividad",
+        {method:"POST",keepalive:true,headers:{"Content-Type":"application/json"},
+         body:JSON.stringify(ev)}).catch(function(){})})})})
+    .catch(function(){__actCola=lote.concat(__actCola)})}
+document.addEventListener("visibilitychange",function(){
+  if(document.hidden)__actFlush()});
+window.addEventListener("pagehide",__actFlush);
 window.fetch=function(input,opts){
   var url=typeof input==="string"?input:(input&&input.url)||"";
   var u;try{u=new URL(url,location.origin)}catch(e){return realFetch(input,opts)}
@@ -386,6 +404,21 @@ window.fetch=function(input,opts){
       if(mode!=="espacio")mode="album";
       var enlace=u.searchParams.get("enlace");
       if(enlace){enlaceSeen=enlace;
+        // Enlaces de álbum conocidos: se pintan del data.js sin tocar
+        // KV (26 dic 2026). Solo un código personalizado desconocido
+        // necesita resolver en el backend, una vez al entrar.
+        var idsConocidos={"2027mood":2,"sony":3,"catalogo":4,"3m3":5};
+        if(idsConocidos[enlace]){
+          var libE=D.library||{},albE=(libE.albums||[]).find(function(x){
+            return String(x.id)===String(idsConocidos[enlace])});
+          if(albE){var tsE=(libE.tracks||[]).filter(function(t){
+              return String(t.albumId)===String(albE.id)})
+            .sort(function(x,y){return (x.position||0)-(y.position||0)});
+            if(tsE.length){window.__pollData();
+              return Promise.resolve(json({slug:enlace,title:albE.title,
+                artist:albE.artist||"Dejota",coverKey:albE.coverKey||null,
+                coverAlbumId:albE.id,tracks:tsE,lists:(libE.playlists||[])
+                .filter(function(p){return String(p.albumId)===String(albE.id)})}))}}}
         return realFetch(LIVE+"/api/album?enlace="+encodeURIComponent(enlace),{cache:"no-store"})
           .then(function(r){return r.ok?r.json():null})
           .then(function(a){
@@ -408,6 +441,8 @@ window.fetch=function(input,opts){
       sondearVivo();
       return Promise.resolve(json((D.albums||{})[albumSlugSeen]||{tracks:[]}));}
     case "/api/lyrics":
+      if(mode!=="espacio"){window.__pollData();
+        return Promise.resolve(json(D.lyrics||{tracks:[]}))}
       return realFetch(LIVE+"/api/lyrics",{cache:"no-store"})
         .then(function(r){return r.ok?r.json():null})
         .then(function(j){
@@ -435,12 +470,19 @@ window.fetch=function(input,opts){
                 if(dd.deleted.indexOf(String(body.id))<0)dd.deleted.push(String(body.id));
                 saveDiff(dd)}
               __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+              migrarDiffLocal();
               return json({ok:true,notes:notasLocal()})}
             if(r.status===400||r.status===401)return json(j,r.status);
             return json({ok:true,notes:notaLocalOp(body)})})})
           .catch(function(){return json({ok:true,notes:notaLocalOp(body)})});}
       return Promise.resolve(json({ok:true,notes:notasLocal()}));}
     case "/api/actividad":
+      if(method==="POST"&&!__interno&&body&&(body.evento==="play"||body.evento==="entrada")){
+        __actCola.push(body);
+        if(__actCola.length>=8)__actFlush();
+        else if(!__actTimer)__actTimer=setTimeout(__actFlush,30000);
+        return Promise.resolve(json({ok:true,enCola:true}))}
+      // cae al paso al backend de abajo
     case "/api/enlaces":{
       // Actividad y verificación de clave van al backend en vivo:
       // ingreso/play de cada link por álbum llega al espacio Actividad.
