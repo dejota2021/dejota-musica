@@ -161,8 +161,13 @@ def main():
             if str(lt.get("id")) in live and lt.get("lines"):
                 # Normalizar progress: la doble copia alternaba 100/None
                 # y el espejo commiteaba cada ~15 s quemando despliegues
-                # Vercel (100/día, 25 dic 2026).
-                lyr[str(lt["id"])] = {**lt, "progress": 100}
+                # Vercel (100/día, 25 dic 2026). También su POSICIÓN en
+                # el dict: con progress ya presente quedaba en el medio
+                # y sin él al final, y data.js alternaba byte a byte
+                # commiteando sin cambios reales (26 dic 2026).
+                _lt = {k: v for k, v in lt.items() if k != "progress"}
+                _lt["progress"] = 100
+                lyr[str(lt["id"])] = _lt
     # Notas fusionadas por id (25 dic 2026): el backend leía vacío por
     # cuota y el espejo conservaba la foto vieja sin las notas nuevas
     # del espacio (Mora) ni checks; gana updatedAt mayor, tumba en empate.
