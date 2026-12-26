@@ -436,7 +436,7 @@ async function poll(){if(document.hidden||!lib)return;
     const cambio=sig(d.library)!==sig(lib)||sig(d.lyrics)!==sig(lyrics)||sig(d.notas)!==sig(notas);
     if(cambio){lib=d.library;lyrics=d.lyrics||lyrics;notas=d.notas||[];render();renderPlayer()}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
-setInterval(poll,3000);
+window.addEventListener("focus",poll);window.addEventListener("online",poll);
 document.addEventListener("musica-data",()=>poll());
 /* ---------- vistas ---------- */
 function sortedAlbums(){return [...lib.albums].sort((a,b)=>(a.position||0)-(b.position||0))}

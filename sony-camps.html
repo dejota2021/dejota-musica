@@ -794,7 +794,7 @@ let albumLoaded=false,albumRetryMs=5000,refreshTick=0;
 async function albumLoop(){
   const ok=await loadAlbum();
   let wait;
-  if(ok&&albumLoaded){albumRetryMs=5000;wait=3000}
+  if(ok&&albumLoaded){albumRetryMs=5000;return}
   else{wait=albumRetryMs;albumRetryMs=Math.min(albumRetryMs*2,60000)}
   loadLyrics();
   if(visitor)loadNotas();
@@ -802,7 +802,7 @@ async function albumLoop(){
 }
 albumLoop();loadLyrics();
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){loadAlbum();loadLyrics();loadNotas()}});
-setInterval(()=>{if(!document.hidden&&PIN){loadAlbum();loadLyrics();loadNotas()}},15000);
+
 document.addEventListener("musica-data",()=>{if(PIN){loadAlbum();loadLyrics();loadNotas()}});
 window.addEventListener("focus",()=>{loadAlbum();loadLyrics();loadNotas()});
 

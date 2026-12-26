@@ -299,7 +299,10 @@ function sondearVivo(){
     Promise.all(jobs).then(fin,fin);
   }}
 window.__pollLive=sondearVivo;
-setInterval(sondearVivo,3000);
+/* Sin lecturas cada 3 s (25 dic 2026, Dejota: nada de comprar
+   suscripciones, automatizar gratis): se lee al abrir, al volver
+   a la pestaña, al enfocar y al recuperar conexión. Las escrituras
+   (anotaciones, actividad) ya disparan solo cuando suceden. */
 /* Tiempo real espejo: refresca data.js solo, sin recargar ni cortar el
    audio. Lo vivo más nuevo que el snapshot se conserva encima. */
 var __dataSig=JSON.stringify(D);
@@ -324,9 +327,11 @@ window.__pollData=function(){
          ((nd.lyrics||{}).tracks||[]).length)D.lyrics=lyricsVivas;
       window.__DATA=D;quizaDespachar();
     }).catch(function(){})};
-setInterval(window.__pollData,5000);
+
 document.addEventListener("visibilitychange",function(){
   if(!document.hidden){sondearVivo();window.__pollData()}});
+window.addEventListener("focus",function(){sondearVivo();window.__pollData()});
+window.addEventListener("online",function(){sondearVivo();window.__pollData()});
 function pinDe(opts){
   try{var h=opts&&opts.headers;if(!h)return"";
     if(typeof h.get==="function")return h.get("x-pin")||"";
