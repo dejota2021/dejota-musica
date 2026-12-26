@@ -83,9 +83,27 @@ def main():
     cur_alb = (cur.get("library") or {}).get("albums") or []
     cur_trk = (cur.get("library") or {}).get("tracks") or []
     if len(albums) < len(cur_alb) or len(tracks) < len(cur_trk):
-        print(f"snapshot parcial ({len(albums)} álbumes/{len(tracks)} canciones "
-              f"< {len(cur_alb)}/{len(cur_trk)} publicados): no toco nada")
-        return
+        # Adición manual aún no en el backend (25 dic 2026, Benji id 38
+        # visible en catálogo sin audio espejado): publicada sin entrada
+        # de audio ni archivo local no es lectura parcial ni borrado del
+        # espacio; se conserva y el espejo sigue. Una publicada CON audio
+        # que falta en el backend sí puede ser parcial/borrada: abortar.
+        _ids = {t["id"] for t in tracks}
+        _extra = [t for t in cur_trk if t["id"] not in _ids]
+        if (len(albums) >= len(cur_alb) and _extra and all(
+                str(t["id"]) not in (cur.get("audio") or {})
+                and not os.path.exists(os.path.join(
+                    BASE, "audio", f"{t['id']}.m4a")) for t in _extra)):
+            print("conservo publicadas sin backend ni audio: "
+                  + ",".join(str(t["id"]) for t in _extra))
+            tracks = sorted(tracks + _extra,
+                            key=lambda t: (t.get("albumId") or 0,
+                                           t.get("position", 0),
+                                           t.get("id") or 0))
+        else:
+            print(f"snapshot parcial ({len(albums)} álbumes/{len(tracks)} canciones "
+                  f"< {len(cur_alb)}/{len(cur_trk)} publicados): no toco nada")
+            return
 
     subs = json.load(open(DRIVE_STATE))["subs"]
     light = by_suffix_id(drive_files(subs["light"]), "m4a")
