@@ -70,7 +70,11 @@ def main():
     snap = {"lyrics": estado.get("lyrics") or {},
             "notas": (estado.get("notas") or {}).get("notes") or []}
     albums = sorted(lib.get("albums") or [], key=lambda a: a.get("position", 0))
-    tracks = lib.get("tracks") or []
+    # Orden estable: la doble copia alternaba el orden de tracks/notas
+    # y el espejo commiteaba sin cambios reales, quemando despliegues.
+    tracks = sorted(lib.get("tracks") or [],
+                    key=lambda t: (t.get("albumId") or 0, t.get("position", 0),
+                                   t.get("id") or 0))
     if not albums or not tracks:
         print("snapshot vacío: no toco nada (candado anti-vacío)"); return
     cur = load_current()
@@ -121,7 +125,8 @@ def main():
                   for a in albums]
     playlists = [{"id": p["id"], "albumId": p.get("albumId"),
                   "title": p.get("title", ""), "trackIds": p.get("trackIds", [])}
-                 for p in (lib.get("playlists") or [])]
+                 for p in sorted(lib.get("playlists") or [],
+                                 key=lambda p: p.get("id") or 0)]
     library = {"version": 1, "source": "espejo-espacio",
                "albums": album_objs,
                "tracks": [track_obj(t) for t in tracks],
@@ -168,7 +173,9 @@ def main():
                 or (int(n.get("updatedAt") or 0) == int(prev.get("updatedAt") or 0)
                     and n.get("deleted") and not prev.get("deleted"))):
             _notas[str(n.get("id"))] = n
-    notas = [n for n in _notas.values() if str(n.get("trackId")) in live]
+    notas = sorted((n for n in _notas.values()
+                    if str(n.get("trackId")) in live),
+                   key=lambda n: str(n.get("id")))
 
     # Sello de cambio para que la página refresque sola (poll): solo avanza
     # si el contenido cambió, para no commitear en cada corrida.
