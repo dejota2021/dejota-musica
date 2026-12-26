@@ -116,8 +116,8 @@ async function sbDelete(paths) {
 
 
 /* ---------- Cloudflare Worker + R2/KV (migración 25 dic 2026) ---------- */
-// Principal cuando CLOUDFLARE_STORE_URL + CLOUDFLARE_STORE_SECRET existen
-// en Vercel. R2: audio/pedazos/binarios sin egress; KV: JSON/metadatos.
+// Principal desde 25 dic 2026 noche: CLOUDFLARE_STORE_URL +
+// CLOUDFLARE_STORE_SECRET en Vercel (Worker dejota-store, R2+KV). R2: audio/pedazos/binarios sin egress; KV: JSON/metadatos.
 // Sin esas variables no cambia nada: Supabase+Firestore siguen de respaldo.
 const CF_URL=(process.env.CLOUDFLARE_STORE_URL||"").replace(/\/+$/,"");
 const CF_SECRET=process.env.CLOUDFLARE_STORE_SECRET||"";
