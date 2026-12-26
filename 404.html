@@ -778,8 +778,8 @@ window.editLyrics=()=>{
 };
 function edGrow(el){el.style.height="auto";el.style.height=el.scrollHeight+"px"}
 function edRender(){$("#edRows").innerHTML=window._edLines.map((l,i)=>`
-  <div class="editorRow${l.blank?" blank":""}"><input type="number" step="0.1" min="0" inputmode="decimal" aria-label="Tiempo en segundos" value="${Number(l.t)||0}" onchange="_edLines[${i}].t=Number(this.value)" onfocus="_edFocusIdx=${i};edFocus(this)">
-  <textarea rows="1" aria-label="${l.blank?"Espacio entre estrofas":"Texto de la línea"}" placeholder="${l.blank?"Espacio entre estrofas":""}" oninput="_edLines[${i}].text=this.value;if(this.value.trim())delete _edLines[${i}].blank;edGrow(this)" onfocus="_edFocusIdx=${i};edFocus(this)">${esc(l.text)}</textarea>
+  <div class="editorRow${l.blank?" blank":""}"><input type="number" step="0.1" min="0" inputmode="decimal" aria-label="Tiempo en segundos" value="${Number(l.t)||0}" onchange="_edLines[${i}].t=Number(this.value);edSeek(${i})" onfocus="_edFocusIdx=${i};edFocus(this);edSeek(${i})">
+  <textarea rows="1" aria-label="${l.blank?"Espacio entre estrofas":"Texto de la línea"}" placeholder="${l.blank?"Espacio entre estrofas":""}" oninput="_edLines[${i}].text=this.value;if(this.value.trim())delete _edLines[${i}].blank;edGrow(this)" onfocus="_edFocusIdx=${i};edFocus(this);edSeek(${i})">${esc(l.text)}</textarea>
   <button class="iconBtn" onclick="_edLines.splice(${i},1);edRender()" aria-label="Quitar línea">✕</button></div>`).join("");
   document.querySelectorAll("#edRows textarea").forEach(edGrow)}
 window.edGrow=edGrow;
@@ -791,6 +791,17 @@ function edViewport(){const vv=window.visualViewport;if(!vv||window._edVV)return
     if(a&&a.closest&&a.closest("#edRows"))setTimeout(()=>a.scrollIntoView({block:"center"}),60)};
   vv.addEventListener("resize",set);set()}
 window.edFocus=el=>{setTimeout(()=>el.scrollIntoView({block:"center",behavior:"smooth"}),350)};
+/* Señalar una línea en el editor lleva la reproducción a ese tiempo
+   (26 dic 2026), sin cerrar el editor ni perder la edición. */
+window.edSeek=i=>{const l=window._edLines&&window._edLines[i];if(!l)return;
+  const t=Math.max(0,Number(l.t)||0);
+  const go=()=>{try{audio.currentTime=t}catch(e){}
+    const pr=audio.play();if(pr&&pr.catch)pr.catch(()=>{})};
+  if(audio.dataset.id!==String(currentId)){tapTrack(currentId);
+    if(audio.readyState>=1)go();
+    else audio.addEventListener("loadedmetadata",function once(){
+      audio.removeEventListener("loadedmetadata",once);go()})}
+  else go()};
 window.edRender=edRender;
 window.edAdd=()=>{window._edLines.push({t:Math.round(audio.currentTime*10)/10,text:""});edRender();const r=$("#edRows");r.scrollTop=r.scrollHeight;const tas=r.querySelectorAll("textarea");if(tas.length)tas[tas.length-1].focus()};
 /* Espacio entre estrofas (26 dic 2026): línea vacía con tiempo entre
