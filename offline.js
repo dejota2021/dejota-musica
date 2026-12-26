@@ -34,7 +34,39 @@
   }
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
-  async function scan() {
+  /* Cola pendiente persistente (26 dic 2026): si el guardado falla o la
+     página se cierra a mitad, al volver a abrir/reconectar se reintenta
+     solo, sin que Dejota tenga que volver a escuchar la canción. */
+  var PENDING_KEY = "mood_offline_pending_v1";
+  function loadPending() {
+    try { return JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"); }
+    catch (e) { return []; }
+  }
+  function storePending(list) {
+    try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); }
+    catch (e) {}
+  }
+  function markPending(t, force) {
+    var list = loadPending().filter(function (x) {
+      return !(String(x.id) === String(t.id) && x.v === vOf(t));
+    });
+    list.push({ id: t.id, sizeBytes: t.sizeBytes, version: t.version,
+                v: vOf(t), force: !!force });
+    storePending(list);
+  }
+  function clearPending(t) {
+    var v = t.v || vOf(t);
+    storePending(loadPending().filter(function (x) {
+      return !(String(x.id) === String(t.id) && x.v === v);
+    }));
+  }
+
+  var scanPromise = null;
+  function scan() {
+    if (!scanPromise) scanPromise = scanNow();
+    return scanPromise;
+  }
+  async function scanNow() {
     try {
       var cache = await caches.open(AUDIO_CACHE);
       var reqs = await cache.keys();
@@ -91,8 +123,15 @@
     if (res.body && res.body.getReader) {
       var reader = res.body.getReader(), parts = [];
       for (;;) {
+        /* Pausa acotada (26 dic 2026): en iPhone readyState puede
+           quedarse en 2 mientras suena; esperar sin límite dejaba la
+           descarga colgada para siempre y nunca marcaba verde aunque
+           la escuchara dos veces. Máx. ~2 s por tramo y sigue. */
+        var espera = 0;
         while (audioEl && !audioEl.paused && audioEl.readyState < 3 &&
-               !audioEl.ended) await sleep(400);
+               !audioEl.ended && espera < 5) {
+          await sleep(400); espera++;
+        }
         var step = await reader.read();
         if (step.done) break;
         parts.push(step.value);
@@ -105,10 +144,15 @@
   }
 
   async function saveOne(t) {
+    /* Espera acotada (26 dic 2026): Safari en iPhone rara vez acumula
+       20 s de buffer; la espera infinita starvaba el guardado mientras
+       Dejota seguía escuchando. Máx. 3 s y baja con prioridad baja. */
+    var esperaInicial = 0;
     while (navigator.onLine && audioEl && !audioEl.paused &&
            audioEl.readyState >= 2 && bufferedAhead() < 20 &&
-           !(audioEl.duration && audioEl.currentTime > audioEl.duration - 5)) {
-      await sleep(1000);
+           !(audioEl.duration && audioEl.currentTime > audioEl.duration - 5) &&
+           esperaInicial < 3) {
+      await sleep(1000); esperaInicial++;
     }
     if (!navigator.onLine) throw new Error("offline");
     var candidates = sourceCandidates(t, t.force);
@@ -141,13 +185,16 @@
     var t = queue.shift();
     if (!t) return;
     saving = true;
-    try { await saveOne(t); delete retryAt[keyOf(t.id, vOf(t))]; }
-    catch (e) {
+    try {
+      await saveOne(t); delete retryAt[keyOf(t.id, vOf(t))];
+      clearPending(t);
+    } catch (e) {
       retryAt[keyOf(t.id, vOf(t))] = Date.now() + 60000;
-      /* Reintento solo: si la nueva aún no estaba espejada, se baja
-         cuando aparezca, sin esperar a que la vuelva a escuchar. */
-      if (t.force) setTimeout(function () {
-        delete retryAt[keyOf(t.id, vOf(t))]; queueSave(t, true);
+      /* Reintento solo SIEMPRE (también guardado por escucha, no solo
+         reemplazo forzado): si aún no estaba espejada o falló la red,
+         se baja cuando se pueda, sin volver a escucharla. */
+      setTimeout(function () {
+        delete retryAt[keyOf(t.id, vOf(t))]; queueSave(t, t.force);
       }, 65000);
     }
     queued.delete(keyOf(t.id, vOf(t)));
@@ -156,9 +203,11 @@
   }
 
   function queueSave(t, force) {
-    if (!t || t.id == null || !navigator.onLine) return;
+    if (!t || t.id == null) return;
     var k = keyOf(t.id, vOf(t));
-    if (saved.has(k) || queued.has(k)) return;
+    if (saved.has(k)) { clearPending(t); return; }
+    markPending(t, force);
+    if (!navigator.onLine || queued.has(k)) return;
     if (retryAt[k] && Date.now() < retryAt[k]) return;
     queued.add(k);
     queue.push({ id: t.id, sizeBytes: t.sizeBytes, version: t.version,
@@ -174,6 +223,7 @@
 
   async function prune(tracks) {
     lastTracks = tracks || lastTracks;
+    await scan();
     var reemplazar = [];
     try {
       var cache = await caches.open(AUDIO_CACHE), vigente = {}, byId = {};
@@ -199,6 +249,23 @@
     /* Y la nueva se guarda sola apenas haya conexión (si está sin
        conexión, el evento online vuelve a correr prune). */
     reemplazar.forEach(function (t) { queueSave(t, true); });
+    /* Versión reemplazada (version>1) cuya vigente no está guardada:
+       bajarla sola aunque la copia vieja ya se hubiera borrado en una
+       sesión anterior (caso «UN MUNDO PA LOS 2» v3, 26 dic 2026: única
+       sin verde tras escucharla dos veces). */
+    (tracks || []).forEach(function (t) {
+      if (t && t.id != null && (t.version || 1) > 1 &&
+          !saved.has(keyOf(t.id, vOf(t))))
+        queueSave(t, true);
+    });
+    /* Pendientes de sesiones anteriores: reintentar solos. */
+    loadPending().forEach(function (x) {
+      var t = (tracks || []).filter(function (y) {
+        return String(y.id) === String(x.id) && vOf(y) === x.v;
+      })[0];
+      if (t) queueSave(t, x.force);
+      else clearPending(x); /* ya no es la vigente: fuera de la cola */
+    });
   }
 
   async function hashPin(scope, pin) {
