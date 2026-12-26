@@ -540,7 +540,7 @@ function renderAlbum(id){
       <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span>
       <span class="ltWrap"><span class="lt">Sin lista</span><span class="lc">${rest.length} ${rest.length===1?"canción":"canciones"}</span></span></button><button class="listPlay" ${rest.length?"":"disabled style=\"opacity:.35;cursor:default\""} onclick="playSinLista('${id}')" aria-label="Reproducir Sin lista"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button></div>
       <div class="listBody">${trackRows(rest,id)}</div></div>`:""}
-   ${lists.length?`<div><button class="pill dashed" onclick="openSheet('<h2>Nueva lista</h2><div style=\"color:var(--dim);font-size:14px\">Las listas se crean en tu espacio MUSICA y se reflejan aquí.</div>')">+ Lista</button></div>`:trackRows(all,id)}`;
+   ${lists.length?"":trackRows(all,id)}`;
 }
 function renderPlaylists(){
   const general=lib.playlists;

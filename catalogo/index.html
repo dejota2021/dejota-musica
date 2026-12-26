@@ -671,7 +671,6 @@ function renderList(){
     section(l.title||"Lista",indices,"list:"+String(l.id));
   }
   section("Sin lista",TRACKS.map((t,i)=>i).filter(i=>!shown.has(i)),"sin");
-  const add=document.createElement("div");add.innerHTML='<button class="pill dashed" type="button">+ Lista</button>';add.querySelector("button").onclick=()=>{const t=document.createElement("div");t.className="toast show";t.textContent="Las listas se crean en tu espacio MUSICA y se reflejan aquí.";document.body.appendChild(t);setTimeout(()=>t.remove(),3200)};list.appendChild(add);
   paintOfflineDots();
 }
 function paintOfflineDots(){
