@@ -412,8 +412,14 @@ window.fetch=function(input,opts){
               __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}})}
             return json(j,200)}
           if(r.status===403||r.status===401)return json(j,r.status);
+          // Editar letra (26 dic 2026): el fallo real se devuelve para
+          // que la página encole la letra y la suba al responder KV.
+          if(body&&body.action==="lyricsEntry")return json(j,r.status||502);
           return json({ok:true})})})
-        .catch(function(){return json({ok:true})});}
+        .catch(function(){
+          if(body&&body.action==="lyricsEntry")
+            return json({error:"sin_conexion"},502);
+          return json({ok:true})});}
     case "/api/album":{
       if(mode!=="espacio")mode="album";
       var enlace=u.searchParams.get("enlace");

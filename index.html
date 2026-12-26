@@ -349,7 +349,7 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 <div class="toast" id="toast"></div>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <input type="file" id="coverInput" accept="image/*" hidden>
-<script src="data.js?v=7"></script><script src="shim.js?v=7"></script><script src="offline.js?v=7"></script>
+<script src="data.js?v=7"></script><script src="shim.js?v=8"></script><script src="offline.js?v=7"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -414,7 +414,7 @@ let apiFromCache=false;
 async function api(path,opts){opts=opts||{};if(!opts.method||opts.method==="GET")opts.cache="no-store";opts.headers=Object.assign({"x-pin":PIN},opts.headers||{});
   const r=await fetch(path,opts);apiFromCache=r.headers.get("x-from-cache")==="1";
   if(!r.ok) throw new Error("HTTP "+r.status); return r.json()}
-async function loadAll(){const d=await api("/api/espacio");lib=d.library;lyrics=d.lyrics||{tracks:[]};notas=d.notas||[];
+async function loadAll(){const d=await api("/api/espacio");lib=d.library;lyrics=d.lyrics||{tracks:[]};aplicarLetrasPendientes();notas=d.notas||[];
   if(window.OfflineMusic)OfflineMusic.prune(lib.tracks);render()}
 let saveTimer=null;
 function save(){clearTimeout(saveTimer);setSync("Sincronizando…");
@@ -731,7 +731,7 @@ function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||
    <div class="lyricsCol">
    <div class="lyricsTop">
     <button class="down" onclick="closeLyrics()" aria-label="Bajar letra"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
-    <div class="alb">${esc(a?a.title:"")}</div>
+    <div class="alb">${esc(a?a.title:"")}</div><button class="lyEdit" onclick="editLyrics()">Editar letra</button>
 </div>
    <div class="lyricsHead">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
     <div class="m"><div class="t">${esc(t.title)}${vbadge(t)}</div><div class="a">${esc(t.artist||(a&&a.artist)||"")}</div></div></div>
@@ -774,11 +774,32 @@ window.edAdd=()=>{window._edLines.push({t:Math.round(audio.currentTime*10)/10,te
 window.edSave=async()=>{const t=trackById(currentId);
   const entry={id:String(currentId),srcSizeBytes:t?t.sizeBytes:null,edited:true,progress:100,
     lines:window._edLines.filter(l=>l.text.trim()).sort((a,b)=>a.t-b.t)};
-  await api("/api/espacio",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({action:"lyricsEntry",entry})});
   const i=lyrics.tracks.findIndex(x=>String(x.id)===String(currentId));
   if(i>=0)lyrics.tracks[i]=entry;else lyrics.tracks.push(entry);
-  closeSheet();openLyrics();toast("Letra guardada")};
+  closeSheet();openLyrics();
+  try{await api("/api/espacio",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({action:"lyricsEntry",entry})});
+    try{localStorage.removeItem("letraPendiente:"+entry.id)}catch(e){}
+    toast("Letra guardada")}
+  catch(e){try{localStorage.setItem("letraPendiente:"+entry.id,JSON.stringify(entry))}catch(_){}
+    toast("Letra guardada en este equipo; se sube sola cuando el almacén responda")}};
+/* Edición de letra en página GitHub (26 dic 2026): si el almacén está
+   en cuota, la letra editada queda en este equipo y se sube sola. */
+function aplicarLetrasPendientes(){try{Object.keys(localStorage)
+  .filter(k=>k.startsWith("letraPendiente:")).forEach(k=>{
+    const entry=JSON.parse(localStorage.getItem(k));
+    const i=lyrics.tracks.findIndex(x=>String(x.id)===String(entry.id));
+    if(i>=0)lyrics.tracks[i]=entry;else lyrics.tracks.push(entry)})}catch(e){}}
+async function subirLetrasPendientes(){let keys=[];
+  try{keys=Object.keys(localStorage).filter(k=>k.startsWith("letraPendiente:"))}catch(e){}
+  for(const k of keys){try{const entry=JSON.parse(localStorage.getItem(k));
+    await api("/api/espacio",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({action:"lyricsEntry",entry})});
+    localStorage.removeItem(k);toast("Letra subida")}catch(e){break}}}
+window.addEventListener("online",subirLetrasPendientes);
+setInterval(()=>{try{if(Object.keys(localStorage)
+  .some(k=>k.startsWith("letraPendiente:")))subirLetrasPendientes()}catch(e){}},300000);
+setTimeout(subirLetrasPendientes,4000);
 /* ---------- menús y edición ---------- */
 function openSheet(html,cls){$("#modalRoot").innerHTML=`<div class="modal" onclick="if(event.target===this)closeSheet()"><div class="sheet ${cls||""}">${html}</div></div>`}
 window.closeSheet=()=>{$("#modalRoot").innerHTML=""};
