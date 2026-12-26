@@ -28,8 +28,15 @@ def drive_files(folder_id):
                   "fields": "nextPageToken,files(id,name,size,modifiedTime)"}
         if token:
             params["pageToken"] = token
-        r = subprocess.run([CLI, "drive", "files", "list", "--params",
-                            json.dumps(params)], capture_output=True, text=True)
+        # Reintentos ante fallos transitorios de red/500 de Drive
+        # (26 dic 2026: un 500 despertó el hook y al reintentar salió bien).
+        for intento in range(3):
+            r = subprocess.run([CLI, "drive", "files", "list", "--params",
+                                json.dumps(params)], capture_output=True, text=True)
+            if r.returncode == 0:
+                break
+            if intento < 2:
+                time.sleep(2 * (intento + 1))
         if r.returncode != 0:
             raise RuntimeError(f"drive list: {r.stdout[:200]} {r.stderr[:200]}")
         d = json.loads(r.stdout)
