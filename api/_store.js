@@ -124,17 +124,22 @@ const CF_SECRET=process.env.CLOUDFLARE_STORE_SECRET||"";
 const cfEnabled=()=>!!(CF_URL&&CF_SECRET);
 const cfPath=path=>path.split("/").map(encodeURIComponent).join("/");
 const cfHeaders=extra=>Object.assign({Authorization:"Bearer "+CF_SECRET},extra||{});
+async function cfFetch(url,opts){
+ // workers.dev corta alguna conexión suelta (25 dic 2026): un reintento.
+ for(let i=0;i<2;i++){ const r=await fetch(url,opts).catch(()=>null); if(r) return r; }
+ return null;
+}
 async function cfGetMeta(path){
- const r=await fetch(CF_URL+"/store/"+cfPath(path)+"?meta=1",{headers:cfHeaders(),cache:"no-store"}).catch(()=>null);
+ const r=await cfFetch(CF_URL+"/store/"+cfPath(path)+"?meta=1",{headers:cfHeaders(),cache:"no-store"});
  if(!r||!r.ok)return null; const m=await r.json().catch(()=>null);
  return m&&m.size!=null?{size:Number(m.size),hash:m.hash||null,contentType:m.contentType||null}:null;
 }
 async function cfPut(path,buf,contentType,hash){
- const r=await fetch(CF_URL+"/store/"+cfPath(path),{method:"PUT",headers:cfHeaders({"Content-Type":contentType||"application/octet-stream","X-Content-Sha256":hash}),body:buf});
- if(!r.ok)throw new Error("cloudflare put "+r.status+" "+(await r.text().catch(()=>"")).slice(0,160));
+ const r=await cfFetch(CF_URL+"/store/"+cfPath(path),{method:"PUT",headers:cfHeaders({"Content-Type":contentType||"application/octet-stream","X-Content-Sha256":hash}),body:buf});
+ if(!r||!r.ok)throw new Error("cloudflare put "+r.status+" "+(await r.text().catch(()=>"")).slice(0,160));
 }
 async function cfGet(path,range){
- return fetch(CF_URL+"/store/"+cfPath(path),{headers:cfHeaders(range?{Range:range}:{}),cache:"no-store"}).catch(()=>null);
+ return cfFetch(CF_URL+"/store/"+cfPath(path),{headers:cfHeaders(range?{Range:range}:{}),cache:"no-store"});
 }
 async function cfDelete(paths){
  await Promise.all(paths.map(path=>fetch(CF_URL+"/store/"+cfPath(path),{method:"DELETE",headers:cfHeaders()}).catch(()=>null)));
