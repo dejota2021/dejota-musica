@@ -197,6 +197,8 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 @media(min-width:640px){.lyric{font-size:26px}}
 .lyric.past{color:rgba(255,255,255,.4)}
 .lyric.now{color:#fff;text-shadow:0 2px 20px rgba(0,0,0,.5)}
+.lyric.blank{height:38px;padding:0;pointer-events:none}
+.editorRow.blank textarea{border-style:dashed;color:rgba(255,255,255,.55);font-style:italic}
 .lyricsFoot{padding:10px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
 .lyricsFoot .prog{padding:0;color:rgba(255,255,255,.7);font-size:12px}
 .lyricsFoot input[type=range]{background:rgba(255,255,255,.3)}
@@ -244,7 +246,7 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .editorRow textarea{flex:1;min-width:0;resize:none;overflow:hidden;line-height:1.4;white-space:pre-wrap;overflow-wrap:break-word}
 .editorRow input[type=number]{width:76px;flex:none;text-align:center;padding-left:6px;padding-right:6px}
 .edFoot{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border);flex:none;background:var(--surface)}
-.edFoot .pill{flex:1;min-height:48px}
+.edFoot .pill{flex:1;min-height:48px;padding-left:6px;padding-right:6px;font-size:13px;white-space:nowrap}
 .toast{position:fixed;left:50%;bottom:calc(132px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:600;border-radius:999px;padding:9px 16px;z-index:90;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .toast.show{opacity:1}
 [hidden]{display:none!important}
@@ -748,7 +750,7 @@ function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||
    <div class="lyricsHead">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
     <div class="m"><div class="t">${esc(t.title)}${vbadge(t)}</div><div class="a">${esc(t.artist||(a&&a.artist)||"")}</div></div></div>
    <div class="lyrics" id="lyricsScroll"><div class="lyricsLines">
-   ${ly.lines.map((l,i)=>`<button class="lyric" data-i="${i}" data-t="${l.t}" onclick="audio.currentTime=${Number(l.t)||0};audio.play()">${esc(l.text)}</button>`).join("")}
+   ${ly.lines.map((l,i)=>l.blank||!String(l.text||"").trim()?`<div class="lyric blank" data-i="${i}" data-t="${l.t}" aria-hidden="true"></div>`:`<button class="lyric" data-i="${i}" data-t="${l.t}" onclick="audio.currentTime=${Number(l.t)||0};audio.play()">${esc(l.text)}</button>`).join("")}
    </div></div>
    <div class="lyricsFoot">
     <div class="prog"><span id="lyCurT">${fmt(audio.currentTime)}</span>
@@ -776,14 +778,14 @@ window.editLyrics=()=>{
    <button class="pill red" onclick="edSave()">Guardar</button>
    <button class="iconBtn" onclick="closeSheet()" aria-label="Cerrar editor">✕</button></div>
    <div id="edRows"></div>
-   <div class="edFoot"><button class="pill" onclick="edAdd()">+ Línea</button>
+   <div class="edFoot"><button class="pill" onclick="edAdd()">+ Línea</button><button class="pill" onclick="edAddSpace()">+ Espacio</button>
    <button class="pill red" onclick="edSave()">Guardar letra</button></div>`,"editor");
-  window._edLines=lines;edRender();edViewport();
+  window._edLines=lines;window._edFocusIdx=lines.length-1;edRender();edViewport();
 };
 function edGrow(el){el.style.height="auto";el.style.height=el.scrollHeight+"px"}
 function edRender(){$("#edRows").innerHTML=window._edLines.map((l,i)=>`
-  <div class="editorRow"><input type="number" step="0.1" min="0" inputmode="decimal" aria-label="Tiempo en segundos" value="${Number(l.t)||0}" onchange="_edLines[${i}].t=Number(this.value)" onfocus="edFocus(this)">
-  <textarea rows="1" aria-label="Texto de la línea" oninput="_edLines[${i}].text=this.value;edGrow(this)" onfocus="edFocus(this)">${esc(l.text)}</textarea>
+  <div class="editorRow${l.blank?" blank":""}"><input type="number" step="0.1" min="0" inputmode="decimal" aria-label="Tiempo en segundos" value="${Number(l.t)||0}" onchange="_edLines[${i}].t=Number(this.value)" onfocus="_edFocusIdx=${i};edFocus(this)">
+  <textarea rows="1" aria-label="${l.blank?"Espacio entre estrofas":"Texto de la línea"}" placeholder="${l.blank?"Espacio entre estrofas":""}" oninput="_edLines[${i}].text=this.value;if(this.value.trim())delete _edLines[${i}].blank;edGrow(this)" onfocus="_edFocusIdx=${i};edFocus(this)">${esc(l.text)}</textarea>
   <button class="iconBtn" onclick="_edLines.splice(${i},1);edRender()" aria-label="Quitar línea">✕</button></div>`).join("");
   document.querySelectorAll("#edRows textarea").forEach(edGrow)}
 window.edGrow=edGrow;
@@ -797,9 +799,22 @@ function edViewport(){const vv=window.visualViewport;if(!vv||window._edVV)return
 window.edFocus=el=>{setTimeout(()=>el.scrollIntoView({block:"center",behavior:"smooth"}),350)};
 window.edRender=edRender;
 window.edAdd=()=>{window._edLines.push({t:Math.round(audio.currentTime*10)/10,text:""});edRender();const r=$("#edRows");r.scrollTop=r.scrollHeight;const tas=r.querySelectorAll("textarea");if(tas.length)tas[tas.length-1].focus()};
+/* Espacio entre estrofas (26 dic 2026): línea vacía con tiempo entre
+   la línea enfocada y la siguiente, para separar sin romper sincronía.
+   Se guarda con blank:true y texto vacío; editable y borrable con ✕. */
+window.edAddSpace=()=>{const ls=window._edLines;
+  let i=Number.isInteger(window._edFocusIdx)?window._edFocusIdx:ls.length-1;
+  i=Math.max(-1,Math.min(i,ls.length-1));
+  const prev=ls[i],next=ls[i+1];
+  let t=prev?Number(prev.t)||0:0;
+  if(prev&&next&&Number(next.t)>t)t=Math.round(((t+Number(next.t))/2)*100)/100;
+  else if(prev)t=Math.round((t+0.1)*100)/100;
+  ls.splice(i+1,0,{t,text:"",blank:true});window._edFocusIdx=i+1;edRender();
+  const rows=document.querySelectorAll("#edRows .editorRow");
+  if(rows[i+1])rows[i+1].scrollIntoView({block:"center",behavior:"smooth"})};
 window.edSave=async()=>{const t=trackById(currentId);
   const entry={id:String(currentId),srcSizeBytes:t?t.sizeBytes:null,edited:true,progress:100,
-    lines:window._edLines.filter(l=>l.text.trim()).sort((a,b)=>a.t-b.t)};
+    lines:window._edLines.filter(l=>l.blank||String(l.text||"").trim()).map(l=>l.blank&&!String(l.text||"").trim()?{t:Number(l.t)||0,text:"",blank:true}:{t:Number(l.t)||0,text:l.text}).sort((a,b)=>a.t-b.t)};
   const i=lyrics.tracks.findIndex(x=>String(x.id)===String(currentId));
   if(i>=0)lyrics.tracks[i]=entry;else lyrics.tracks.push(entry);
   closeSheet();openLyrics();
