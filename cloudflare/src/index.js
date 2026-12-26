@@ -14,12 +14,13 @@
 // secreto configurado el Worker falla cerrado (503), nunca abierto.
 //
 // Reparto de almacenamiento:
-//   - JSON (.json o Content-Type application/json) -> KV binding DATA,
-//     clave `data:<path>`, con la meta en el metadata de KV (una sola
-//     escritura por PUT).
-//   - Binarios (audio, portadas, pedazos parts/*.bin) -> R2 binding AUDIO,
-//     clave = path tal cual; la meta vive en KV `meta:<path>` y además en
-//     el customMetadata del objeto R2 como respaldo si la meta KV falta.
+//   - JSON y binarios -> R2 binding AUDIO (26 dic 2026, KV al 90%:
+//     biblioteca/notas/actividad ya no viven en KV). La meta vive en el
+//     customMetadata del objeto R2; KV `meta:<path>` queda solo como
+//     puntero de versión/respaldo y la copia JSON vieja en KV se conserva
+//     como respaldo hasta verificar la migración (nunca se borra aquí).
+//   - GET /store/* se sirve de Cache API 60 s tras autorizar: lecturas
+//     repetidas no tocan KV ni R2; PUT/DELETE invalidan la entrada.
 //   - Meta siempre: { path, size, hash (sha256 hex), contentType,
 //     storage: "kv"|"r2", updatedAt }.
 //
@@ -27,7 +28,7 @@
 // parts/<id>-<size>/<i>.bin, pending/<id>.wav...), así el cliente en
 // Vercel solo cambia de transporte, no de nombres.
 
-const JSON_MAX_BYTES = 24 * 1024 * 1024; // KV admite 25 MiB por valor
+const JSON_MAX_BYTES = 24 * 1024 * 1024; // tope prudente también en R2
 const DEFAULT_MAX_BYTES = 95 * 1024 * 1024; // el PUT se bufferiza para hashear
 
 const EXT_TYPES = {
@@ -211,12 +212,13 @@ async function readKvMeta(env, path) {
 // Meta vigente venga de donde venga: KV (binarios), metadata KV (JSON) o
 // customMetadata de R2 (respaldo). null si el objeto no existe.
 async function resolveMeta(env, path) {
+  // R2 primero: cero operaciones KV en la lectura normal.
+  const head = await env.AUDIO.head(path);
+  if (head) return metaFromR2(path, head);
   const meta = await readKvMeta(env, path);
   if (meta) return meta;
   const kv = await env.DATA.getWithMetadata(kvDataKey(path), "arrayBuffer");
   if (kv && kv.value !== null && kv.metadata) return kv.metadata;
-  const head = await env.AUDIO.head(path);
-  if (head) return metaFromR2(path, head);
   if (kv && kv.value !== null) {
     return {
       path, size: kv.value.byteLength, hash: null,
@@ -259,7 +261,41 @@ function metaHeaders(meta) {
 
 /* ---------------- GET / HEAD ---------------- */
 
+const storeCacheKey = (path, metaOnly) =>
+  new Request("https://dejota-store.cache/store/" +
+    encodeURIComponent(path) + (metaOnly ? "?meta=1" : ""));
+async function invalidateStoreCache(path) {
+  try {
+    const cache = caches.default;
+    await Promise.all([
+      cache.delete(storeCacheKey(path, false)),
+      cache.delete(storeCacheKey(path, true)),
+    ]);
+  } catch {}
+}
 async function handleGet(request, env, url, path, publicAudio) {
+  const cacheable = !publicAudio && request.method === "GET" &&
+    !request.headers.get("Range") &&
+    !request.headers.get("If-None-Match");
+  if (cacheable) {
+    try {
+      const hit = await caches.default.match(
+        storeCacheKey(path, url.searchParams.get("meta") === "1"));
+      if (hit) return hit;
+    } catch {}
+  }
+  const res = await handleGetOrigin(request, env, url, path, publicAudio);
+  if (cacheable && res.status === 200) {
+    try {
+      const copy = new Response(res.clone().body, res);
+      copy.headers.set("Cache-Control", "private, max-age=60");
+      await caches.default.put(
+        storeCacheKey(path, url.searchParams.get("meta") === "1"), copy);
+    } catch {}
+  }
+  return res;
+}
+async function handleGetOrigin(request, env, url, path, publicAudio) {
   const meta = await resolveMeta(env, path);
   if (!meta) return json(env, 404, { ok: false, error: "not_found", path });
 
@@ -371,10 +407,10 @@ async function handlePut(request, env, path) {
 
   const contentType = inferContentType(
     path, request.headers.get("Content-Type"));
-  const storage = isJsonPath(path, contentType) ? "kv" : "r2";
+  const storage = "r2"; // JSON también a R2 (KV solo puntero)
   if (storage === "kv" && buf.byteLength > JSON_MAX_BYTES) {
     return json(env, 413, {
-      ok: false, error: "json_too_large_for_kv", maxBytes: JSON_MAX_BYTES,
+      ok: false, error: "json_too_large", maxBytes: JSON_MAX_BYTES,
     });
   }
 
@@ -402,28 +438,17 @@ async function handlePut(request, env, path) {
     updatedAt: new Date().toISOString(),
   };
 
-  if (storage === "kv") {
-    await env.DATA.put(kvDataKey(path), buf, { metadata: meta });
-    // Limpieza de una vida anterior en R2 / meta suelta, si la hubo.
-    if (prev && prev.storage === "r2") {
-      await Promise.all([
-        env.AUDIO.delete(path),
-        env.DATA.delete(kvMetaKey(path)),
-      ]);
-    }
-  } else {
-    await env.AUDIO.put(path, buf, {
-      httpMetadata: { contentType },
-      customMetadata: {
-        hash, contentType, updatedAt: meta.updatedAt,
-        size: String(meta.size),
-      },
-    });
-    await env.DATA.put(kvMetaKey(path), JSON.stringify(meta));
-    if (prev && prev.storage === "kv") {
-      await env.DATA.delete(kvDataKey(path));
-    }
-  }
+  await env.AUDIO.put(path, buf, {
+    httpMetadata: { contentType },
+    customMetadata: {
+      hash, contentType, updatedAt: meta.updatedAt,
+      size: String(meta.size),
+    },
+  });
+  // KV solo puntero de versión. Si había JSON viejo en KV queda como
+  // respaldo de migración: no se borra en este cambio.
+  await env.DATA.put(kvMetaKey(path), JSON.stringify(meta));
+  await invalidateStoreCache(path);
 
   return json(env, prev ? 200 : 201, { ok: true, ...meta, skipped: false });
 }
@@ -442,6 +467,7 @@ async function handleDelete(env, path) {
     env.DATA.delete(kvDataKey(path)),
     env.DATA.delete(kvMetaKey(path)),
   ]);
+  await invalidateStoreCache(path);
   return json(env, 200, { ok: true, path, existed: !!prev });
 }
 

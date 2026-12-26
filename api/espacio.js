@@ -5,6 +5,7 @@ const { readJson, writeJson, putRaw, readBody, readJsonBody, syncOk, espacioPinO
 const { getLibrary, saveLibrary, slugOf } = require("./_library");
 const { getDriveIndex } = require("./_drive");
 const { getNotasDoc, publicNotes } = require("./_notas");
+const crypto = require("crypto");
 module.exports.config = { api: { bodyParser: false } };
 
 module.exports = async (req, res) => {
@@ -42,8 +43,18 @@ module.exports = async (req, res) => {
           if (idx.durations[String(t.id)]) t.durationSecs = idx.durations[String(t.id)];
       // Anotaciones con check por canción: viajan con la biblioteca y se
       // escriben por /api/notas (mismo código de /espacio).
-      return sendJson(res, 200, { library, lyrics: lyrics || { tracks: [] },
-        notas: publicNotes(notasDoc), notasUpdatedAt: notasDoc.updatedAt || 0 });
+      const payload = { library, lyrics: lyrics || { tracks: [] },
+        notas: publicNotes(notasDoc), notasUpdatedAt: notasDoc.updatedAt || 0 };
+      // ETag (26 dic 2026, KV al 90%): si el cliente ya tiene esta
+      // versión, 304 sin bajar biblioteca/letras/notas otra vez.
+      const etag = '"' + crypto.createHash("sha256")
+        .update(JSON.stringify(payload)).digest("hex") + '"';
+      res.setHeader("ETag", etag);
+      res.setHeader("Cache-Control", "private, no-cache");
+      if ((req.headers["if-none-match"] || "") === etag) {
+        res.statusCode = 304; return res.end();
+      }
+      return sendJson(res, 200, payload);
     }
     const b = await readJsonBody(req);
     switch (b.action) {

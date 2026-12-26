@@ -5,7 +5,9 @@
 // mandan desde ahí, sin esperar espejo ni redespliegue.
 // Vivo: https://dejota-musica.vercel.app/api (JSON liviano, CORS abierto,
 // mismo PIN de siempre capturado de las llamadas de la propia página).
-// Sondeo cada 3 s solo con la pestaña visible: si cambió biblioteca
+// Sondeo inteligente (26 dic 2026, KV al 90%): al abrir, volver a la
+// pestaña, enfocar, recuperar conexión, dar play y respaldo cada 45 s
+// solo con la pestaña visible. Si cambió biblioteca
 // (orden, fotos coverKey, canciones nuevas/borradas), notas/comentarios
 // con check o letras, se actualiza D y se dispara "musica-data"; la
 // página re-renderiza sin tocar el <audio> (no corta la reproducción).
@@ -270,16 +272,19 @@ function migrarDiffLocal(){
         .catch(function(){})})});
   cadena.then(function(){migrando=false;
     if(hubo){__sig="";quizaDespachar()}},function(){migrando=false})}
-var sondeando=false;
+var sondeando=false,__espacioEtag="";
 function sondearVivo(){
   if(document.hidden||sondeando||!mode)return;
   sondeando=true;
   var cab=lastPin?{"x-pin":lastPin}:{};
+  if(__espacioEtag)cab["If-None-Match"]=__espacioEtag;
   var fin=function(){sondeando=false};
   if(mode==="espacio"){
     if(!lastPin)return fin();
-    realFetch(LIVE+"/api/espacio",{headers:cab,cache:"no-store"})
-      .then(function(r){return r.ok?r.json():null})
+    realFetch(LIVE+"/api/espacio",{headers:cab,cache:"no-cache"})
+      .then(function(r){if(r.status===304)return null;
+        var et=r.headers.get("ETag");if(et)__espacioEtag=et;
+        return r.ok?r.json():null})
       .then(function(d){if(d){vivoResponde=true;aplicarEspacio(d);migrarDiffLocal()}})
       .catch(function(){}).then(fin,fin);
   }else{ // álbum público: lectura SOLO desde GitHub (26 dic 2026,
@@ -302,7 +307,9 @@ window.__pollData=function(){
   var ahora=Date.now();
   if(ahora-__pollDataAt<20000)return; // foco/visibilidad en ráfaga no martilla GitHub
   __pollDataAt=ahora;
-  realFetch("https://dejota2021.github.io/dejota-musica/data.js?t="+ahora,{cache:"no-store"})
+  // Sin ?t=: el navegador revalida con ETag y GitHub/Fastly responde
+  // 304 sin bajar los ~56 KB si data.js no cambió.
+  realFetch("https://dejota2021.github.io/dejota-musica/data.js",{cache:"no-cache"})
     .then(function(r){return r.ok?r.text():""})
     .then(function(t){
       var m=t.match(/^window\.__DATA=([\s\S]*);?\s*$/);if(!m)return;
@@ -329,6 +336,13 @@ document.addEventListener("visibilitychange",function(){
   if(!document.hidden){sondearVivo();window.__pollData()}});
 window.addEventListener("focus",function(){sondearVivo();window.__pollData()});
 window.addEventListener("online",function(){sondearVivo();window.__pollData()});
+document.addEventListener("play",function(e){
+  if(e.target&&e.target.tagName==="AUDIO"){sondearVivo();window.__pollData()}},true);
+/* Respaldo lento: 45 s solo visible (antes el diseño era cada 3 s =
+   1.200 lecturas/hora por pestaña; ahora máximo 80/hora y en público
+   van a GitHub, cero KV). */
+setInterval(function(){
+  if(!document.hidden){sondearVivo();window.__pollData()}},45000);
 function pinDe(opts){
   try{var h=opts&&opts.headers;if(!h)return"";
     if(typeof h.get==="function")return h.get("x-pin")||"";
