@@ -49,7 +49,7 @@ module.exports = async (req, res) => {
         // Descarga autenticada solo para herramientas (SYNC_SECRET):
         // una vez por canción nueva hacia Drive/GitHub. La reproducción
         // pública nunca pasa por Vercel.
-        if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(path) &&
+        if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a|wav)$/.test(path) &&
             !/^(parts\/[A-Za-z0-9_-]+\/[0-9]+\.bin|letras-temp\/[A-Za-z0-9_-]+\.bin|pending\/[A-Za-z0-9_-]+\.wav)$/.test(path) &&
             !/^[a-z0-9][a-z0-9-]*\.json$/.test(path) &&
             !/^(cover(-[A-Za-z0-9_-]+)?|mute-foto-\d+)\.jpg$/.test(path))
@@ -78,8 +78,12 @@ module.exports = async (req, res) => {
       if (!body.length) return sendJson(res, 400, { error: "sin_cuerpo" });
       const mime = url.searchParams.get("mime") || "application/octet-stream";
       const part = url.searchParams.get("part");
+      // Directo a m4a (26 dic 2026): el original puede ya ser M4A; ext
+      // opcional y validado, default .mp3 histórico para no romper rutas.
+      const ext = ["mp3", "m4a", "wav"].includes(url.searchParams.get("ext"))
+        ? url.searchParams.get("ext") : "mp3";
       const path = kind === "part" ? "parts/" + id + "-" + size + "/" + part + ".bin"
-        : kind === "audio" ? "audio/" + id + "-" + size + ".mp3"
+        : kind === "audio" ? "audio/" + id + "-" + size + "." + ext
         : kind === "light" ? "light/" + id + "-" + size + ".m4a"
         : kind === "cover" ? (url.searchParams.get("albumId") ? "cover-" + url.searchParams.get("albumId").replace(/[^A-Za-z0-9_-]/g, "") + ".jpg" : coverPath(albumSlug(url.searchParams.get("album"))))
         : kind === "letrasTemp" ? "letras-temp/" + id + ".bin"
@@ -194,7 +198,8 @@ module.exports = async (req, res) => {
           if (p && p.lightPath && Number(p.lightSrcSizeBytes) === Number(t.sizeBytes)) {
             t.lightPath = p.lightPath; t.lightSrcSizeBytes = p.lightSrcSizeBytes; t.lightSizeBytes = p.lightSizeBytes; t.lightUrl = p.lightUrl;
           }
-          if (!t.audioPath) t.audioPath = "audio/" + t.id + "-" + t.sizeBytes + ".mp3";
+          if (!t.audioPath) t.audioPath = "audio/" + t.id + "-" + t.sizeBytes + "." +
+            (["mp3", "m4a", "wav"].includes(t.audioExt) ? t.audioExt : "mp3");
         }
         const changed = await writeJson(albumPath(slug), album);
         // Borrar audio de canciones que ya no están (regla Dejota), salvo
@@ -275,9 +280,10 @@ module.exports = async (req, res) => {
           bufs.push(Buffer.from(await new Response(r.stream).arrayBuffer()));
         }
         const body = Buffer.concat(bufs);
+        const ext = ["mp3", "m4a", "wav"].includes(b.ext) ? b.ext : "mp3";
         const dest = b.kind === "light" ? "light/" + id + "-" + b.size + ".m4a"
           : b.kind === "letrasTemp" ? "letras-temp/" + id + ".bin"
-          : "audio/" + id + "-" + b.size + ".mp3";
+          : "audio/" + id + "-" + b.size + "." + ext;
         const put = await putRaw(dest, body, b.mime || "audio/mpeg", b.undefined);
         await delPaths(bufs.map((_, i) => "parts/" + id + "-" + b.size + "/" + i + ".bin"));
         if (b.kind === "light") await annotateLight(id, b.size, dest, body.length, put && put.url);

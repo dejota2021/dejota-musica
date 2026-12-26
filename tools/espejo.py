@@ -114,7 +114,14 @@ def main():
 
     subs = json.load(open(DRIVE_STATE))["subs"]
     light = by_suffix_id(drive_files(subs["light"]), "m4a")
-    orig = by_suffix_id(drive_files(subs["audio"]), "mp3")
+    # Original en Drive puede ser MP3, M4A (WAV convertido directo a m4a,
+    # 26 dic 2026) o WAV: manda el más reciente de los tres.
+    _orig_files = drive_files(subs["audio"])
+    orig = {}
+    for _ext in ("wav", "mp3", "m4a"):
+        for _i, _f in by_suffix_id(_orig_files, _ext).items():
+            if _i not in orig or _f.get("modifiedTime", "") > orig[_i].get("modifiedTime", ""):
+                orig[_i] = _f
     covers_drive = by_suffix_id(drive_files(subs["cover"]), "jpg")
 
     audio, sin_audio = {}, []
@@ -269,13 +276,15 @@ def _download_light(fid, dest):
             if not b:
                 break
             f.write(b)
-    # Si no es m4a (p. ej. mp3 320), pasar a AAC ligero 192k faststart.
+    # Si ya es m4a, tal cual. Si no (MP3/WAV), directo a AAC ligero
+    # 128k faststart (26 dic 2026, sin MP3 intermedio).
     with open(part, "rb") as f:
         head = f.read(12)
     if b"ftyp" not in head:
         tmp = dest + ".new.m4a"
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", part,
-                        "-c:a", "aac", "-b:a", "192k",
+                        "-vn", "-c:a", "aac", "-b:a", "128k",
+                        "-ar", "44100", "-ac", "2",
                         "-movflags", "+faststart", tmp], check=True)
         os.remove(part)
         os.replace(tmp, dest)

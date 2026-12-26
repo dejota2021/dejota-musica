@@ -28,6 +28,9 @@
   function vOf(t) { return (t.sizeBytes || 0) + "-" + (t.version || 1); }
   function keyOf(id, v) { return String(id) + "|" + String(v || ""); }
   function canonicalUrl(t) {
+    // q=aac192 es la CLAVE de la copia offline ya guardada en el
+    // navegador (sw.js la usa tal cual): no renombrarla aunque la ligera
+    // nueva sea AAC 128 (26 dic 2026) o se huérfana lo ya descargado.
     return new URL("api/audio?id=" + encodeURIComponent(t.id) +
       "&v=" + encodeURIComponent(vOf(t)) + "&q=aac192",
       base || location.href).href;

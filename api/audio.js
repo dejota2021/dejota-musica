@@ -61,14 +61,19 @@ module.exports = async (req, res) => {
       candidates.push({ path: t.lightPath, type: "audio/mp4", source: "backend-ligera" });
     }
     if (t) {
+      const p = t.audioPath || ("audio/" + id + "-" + size + "." +
+        (["mp3", "m4a", "wav"].includes(t.audioExt) ? t.audioExt : "mp3"));
       candidates.push({
-        path: t.audioPath || ("audio/" + id + "-" + size + ".mp3"),
-        type: "audio/mpeg",
+        path: p,
+        // Original ya M4A (WAV directo a m4a) se sirve como audio/mp4,
+        // no como mpeg: Safari no lo reproduce con el mime equivocado.
+        type: p.endsWith(".m4a") ? "audio/mp4"
+          : p.endsWith(".wav") ? "audio/wav" : "audio/mpeg",
         source: "backend-original",
       });
     }
     for (const c of candidates) {
-      if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(c.path)) continue;
+      if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a|wav)$/.test(c.path)) continue;
       // Directo desde Supabase con URL firmada: los bytes no pasan por
       // Vercel (sin Usage en reproducción) y el rango lo sirve Supabase.
       const meta = await Promise.resolve().then(() => getMeta(c.path, 2000)).catch(() => null);

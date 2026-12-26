@@ -68,7 +68,8 @@ function normalize(lib) {
   lib.tracks = lib.tracks || [];
   lib.playlists = lib.playlists || [];
   lib.pending = lib.pending || [];
-  for (const t of lib.tracks) if (!t.audioPath) t.audioPath = "audio/" + t.id + "-" + t.sizeBytes + ".mp3";
+  for (const t of lib.tracks) if (!t.audioPath) t.audioPath = "audio/" + t.id + "-" + t.sizeBytes + "." +
+    (["mp3", "m4a", "wav"].includes(t.audioExt) ? t.audioExt : "mp3");
   return lib;
 }
 async function derivePublic(lib) {

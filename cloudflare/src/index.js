@@ -65,7 +65,7 @@ export default {
         if (request.method !== "GET" && request.method !== "HEAD")
           return json(env, 405, { ok: false, error: "method_not_allowed" });
         const path = parsePath(url.pathname.slice("/audio/".length));
-        if (!path || !/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(path) &&
+        if (!path || !/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a|wav)$/.test(path) &&
             !/^(cover(-[A-Za-z0-9_-]+)?|mute-foto-\d+)\.jpg$/.test(path))
           return json(env, 400, { ok: false, error: "bad_path" });
         if (!env.AUDIO || !env.DATA)
