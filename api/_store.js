@@ -92,6 +92,7 @@ async function sbPut(path, buf, contentType, hash) {
 // directo de Supabase (rangos incluidos) y Vercel solo responde el
 // 302, sin Usage por reproducción (25 dic 2026: audio directo al subir).
 async function sbSignedUrl(path, expiresIn) {
+  if (cfEnabled()) return cfPublicUrl(path);
   if (!sbEnabled()) return null;
   const r = await fetch(SB_URL + "/storage/v1/object/sign/" + SB_BUCKET + "/" +
     path.split("/").map(encodeURIComponent).join("/"), {
@@ -112,6 +113,33 @@ async function sbDelete(paths) {
     headers: sbHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ prefixes }) }).catch(() => null);
 }
+
+
+/* ---------- Cloudflare Worker + R2/KV (migración 25 dic 2026) ---------- */
+// Principal cuando CLOUDFLARE_STORE_URL + CLOUDFLARE_STORE_SECRET existen
+// en Vercel. R2: audio/pedazos/binarios sin egress; KV: JSON/metadatos.
+// Sin esas variables no cambia nada: Supabase+Firestore siguen de respaldo.
+const CF_URL=(process.env.CLOUDFLARE_STORE_URL||"").replace(/\/+$/,"");
+const CF_SECRET=process.env.CLOUDFLARE_STORE_SECRET||"";
+const cfEnabled=()=>!!(CF_URL&&CF_SECRET);
+const cfPath=path=>path.split("/").map(encodeURIComponent).join("/");
+const cfHeaders=extra=>Object.assign({Authorization:"Bearer "+CF_SECRET},extra||{});
+async function cfGetMeta(path){
+ const r=await fetch(CF_URL+"/store/"+cfPath(path)+"?meta=1",{headers:cfHeaders(),cache:"no-store"}).catch(()=>null);
+ if(!r||!r.ok)return null; const m=await r.json().catch(()=>null);
+ return m&&m.size!=null?{size:Number(m.size),hash:m.hash||null,contentType:m.contentType||null}:null;
+}
+async function cfPut(path,buf,contentType,hash){
+ const r=await fetch(CF_URL+"/store/"+cfPath(path),{method:"PUT",headers:cfHeaders({"Content-Type":contentType||"application/octet-stream","X-Content-Sha256":hash}),body:buf});
+ if(!r.ok)throw new Error("cloudflare put "+r.status+" "+(await r.text().catch(()=>"")).slice(0,160));
+}
+async function cfGet(path,range){
+ return fetch(CF_URL+"/store/"+cfPath(path),{headers:cfHeaders(range?{Range:range}:{}),cache:"no-store"}).catch(()=>null);
+}
+async function cfDelete(paths){
+ await Promise.all(paths.map(path=>fetch(CF_URL+"/store/"+cfPath(path),{method:"DELETE",headers:cfHeaders()}).catch(()=>null)));
+}
+function cfPublicUrl(path){return cfEnabled()?CF_URL+"/audio/"+cfPath(path):null;}
 
 const docId = path => Buffer.from(path, "utf8").toString("base64url");
 const docUrl = id => BASE + "/" + COL + "/" + id + "?key=" + API_KEY;
@@ -229,6 +257,7 @@ function chunkPut(key, buf) {
 async function getMeta(path, maxAgeMs) {
   const hit = metaCache.get(path);
   if (hit && Date.now() - hit.at < (maxAgeMs == null ? 60000 : maxAgeMs)) return hit.meta;
+  if (cfEnabled()) { const meta=await cfGetMeta(path); if(meta){metaCache.set(path,{at:Date.now(),meta});return meta;} }
   if (sbEnabled()) {
     let meta = await sbGetMeta(path);
     // Doble copia binaria (25 dic 2026, «Y QUE BENJI» trabada en 99%):
@@ -271,6 +300,7 @@ async function getChunk(path, i, fresh) {
 }
 
 async function readRawBuffer(path) {
+  if (cfEnabled()) { const r=await cfGet(path); if(r&&r.ok) return Buffer.from(await r.arrayBuffer()); }
   if (sbEnabled() && path.endsWith(".json")) {
     // Doble copia JSON (25 dic 2026): Supabase escribía pero no dejaba
     // leer (cuota) y Firestore quedaba viejo/vacío -> álbumes y actividad
@@ -351,6 +381,12 @@ async function putRaw(path, body, contentType) {
   if (prev && prev.hash === hash && prev.size === buf.length &&
       prevFs && prevFs.hash === hash && prevFs.size === buf.length)
     return { url: null, skipped: true };
+  if (cfEnabled()) {
+    try { await cfPut(path,buf,contentType,hash);
+      metaCache.set(path,{at:Date.now(),meta:{size:buf.length,hash,contentType}});
+      return {url:(path.startsWith("audio/")||path.startsWith("light/"))?cfPublicUrl(path):null,cloudflare:true};
+    } catch(e){ console.error("cloudflare put fallo, respaldo legado",path,String(e&&e.message||e).slice(0,160)); }
+  }
   if (sbEnabled()) {
     try {
       if (!(prev && prev.hash === hash && prev.size === buf.length))
@@ -407,6 +443,10 @@ async function getRaw(path, headers, opts) {
       if (start > end || start >= total)
         return { statusCode: 416, stream: null, blob: { size: total } };
     }
+  }
+  if (cfEnabled()) {
+    const r=await cfGet(path,ranged?"bytes="+start+"-"+end:null);
+    if(r&&(r.ok||r.status===206)) return {statusCode:ranged?206:200,stream:r.body,blob:{size:total},contentRange:ranged?"bytes "+start+"-"+end+"/"+total:null,rangeStart:start,rangeEnd:end};
   }
   if (sbEnabled()) {
     // Range real a Supabase: solo bajan los bytes pedidos (egress mínimo).
@@ -467,6 +507,7 @@ async function getRaw(path, headers, opts) {
 
 async function delPaths(paths) {
   if (!paths || !paths.length) return;
+  if (cfEnabled()) await cfDelete(paths);
   if (sbEnabled()) await sbDelete(paths);
   for (const path of paths) {
     try {
@@ -565,7 +606,7 @@ async function fsPutJsonDoc(id, value) {
     updatedAt: { integerValue: String(Date.now()) } });
 }
 async function storeDiag(path) {
-  const out = { sb: sbEnabled(), sbUrlHost: SB_URL ? new URL(SB_URL).host : null };
+  const out = { cf: cfEnabled(), sb: sbEnabled(), sbUrlHost: SB_URL ? new URL(SB_URL).host : null };
   if (sbEnabled()) {
     for (const [k,u] of [["auth", sbAuthUrl(path)], ["obj", sbObjUrl(path)]]) {
       try { const r = await fetch(u + "?v=" + Date.now(), { headers: sbHeaders(), cache: "no-store" });
@@ -576,4 +617,4 @@ async function storeDiag(path) {
   try { const m = await getMetaFs(path); out.fsMeta = m; } catch(e){ out.fsMeta={error:String(e.message||e).slice(0,160)}; }
   return out;
 }
-module.exports = { storeDiag, corsHeaders, corsPreflight, readJson, readJsonFresh: fetchJsonFresh, writeJson, putRaw, getRaw, getMeta, sbSignedUrl, delPaths, readBody, readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, hashOf, fsGetJsonDoc, fsPutJsonDoc, ALBUM_SLUGS, albumSlug, albumPath, coverPath };
+module.exports = { cfEnabled, cfPublicUrl, storeDiag, corsHeaders, corsPreflight, readJson, readJsonFresh: fetchJsonFresh, writeJson, putRaw, getRaw, getMeta, sbSignedUrl, delPaths, readBody, readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, hashOf, fsGetJsonDoc, fsPutJsonDoc, ALBUM_SLUGS, albumSlug, albumPath, coverPath };

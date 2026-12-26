@@ -50,6 +50,8 @@ module.exports = async (req, res) => {
         // una vez por canción nueva hacia Drive/GitHub. La reproducción
         // pública nunca pasa por Vercel.
         if (!/^(audio|light)\/[A-Za-z0-9_-]+\.(mp3|m4a)$/.test(path) &&
+            !/^(parts\/[A-Za-z0-9_-]+\/[0-9]+\.bin|letras-temp\/[A-Za-z0-9_-]+\.bin|pending\/[A-Za-z0-9_-]+\.wav)$/.test(path) &&
+            !/^[a-z0-9][a-z0-9-]*\.json$/.test(path) &&
             !/^(cover(-[A-Za-z0-9_-]+)?|mute-foto-\d+)\.jpg$/.test(path))
           return sendJson(res, 400, { error: "path" });
         const r = await getRaw(path);
