@@ -1,0 +1,3 @@
+# Copiar a .dev.vars para desarrollo local (nunca subir .dev.vars al repo).
+# En producción el secreto va con: npx wrangler secret put STORE_SECRET
+STORE_SECRET=pon-aqui-un-secreto-largo-de-prueba

@@ -1,0 +1,32 @@
+# dejota-store — almacén interno de musica.dejota.art en Cloudflare.
+# Sin secretos en este archivo: STORE_SECRET va con
+#   npx wrangler secret put STORE_SECRET
+# Ver README.md para el paso a paso completo.
+
+name = "dejota-store"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = true
+
+[vars]
+# Origen CORS permitido. "*" sirve porque la API exige Bearer y no usa
+# cookies; en producción se puede cerrar a "https://musica.dejota.art".
+CORS_ORIGIN = "*"
+# Tope por PUT (el cuerpo se bufferiza para calcular el sha256).
+# Audio grande: subirlo en pedazos parts/*.bin, como ya hace el espacio.
+MAX_BYTES = "99614720" # 95 MiB
+
+# Binarios: audio, portadas y pedazos. Bucket PRIVADO (sin acceso público):
+# todo pasa por este Worker con Bearer. R2 no cobra egreso.
+[[r2_buckets]]
+binding = "AUDIO"
+bucket_name = "musica-dejota-audio"
+preview_bucket_name = "musica-dejota-audio-preview"
+
+# JSON y metadatos. Reemplazar los id por los que entregue
+#   npx wrangler kv namespace create DATA
+#   npx wrangler kv namespace create DATA --preview
+[[kv_namespaces]]
+binding = "DATA"
+id = "7bf9d92dd45148318a9202bd840cbddc"
+preview_id = "REEMPLAZAR_CON_ID_KV_PREVIEW"

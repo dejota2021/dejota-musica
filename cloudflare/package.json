@@ -1,0 +1,1 @@
+{"description":"Almacén interno de musica.dejota.art en Cloudflare Workers + R2 + KV","devDependencies":{"wrangler":"^3.0.0"},"name":"dejota-store","private":true,"scripts":{"check":"node --check src/index.js","deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module","version":"1.0.0"}
