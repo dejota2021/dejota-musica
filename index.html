@@ -234,6 +234,18 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .editorRow{display:flex;gap:8px;align-items:center}
 .editorRow input[type=text]{flex:1;min-width:0}
 .editorRow input[type=number]{width:82px}
+/* Editor de letra pantalla completa (26 dic 2026, Dejota: mirar toda
+   la letra, sin texto cortado y sin que el teclado tape la línea) */
+.sheet.editor{width:100%;height:var(--vvh,100dvh);max-height:var(--vvh,100dvh);border-radius:0;border:0;padding:0;gap:0;overflow:hidden}
+@media(min-width:640px){.sheet.editor{width:min(720px,100%);height:min(var(--vvh,100dvh),920px);max-height:min(var(--vvh,100dvh),920px);border-radius:24px}}
+.edHead{display:flex;align-items:center;gap:10px;padding:calc(14px + env(safe-area-inset-top)) 16px 12px;border-bottom:1px solid var(--border);flex:none}
+.edHead h2{flex:1;min-width:0}
+#edRows{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:14px 16px 28px;display:flex;flex-direction:column;gap:10px;scroll-padding:80px 0 120px}
+.editorRow{align-items:flex-start}
+.editorRow textarea{flex:1;min-width:0;resize:none;overflow:hidden;line-height:1.4;white-space:pre-wrap;overflow-wrap:break-word}
+.editorRow input[type=number]{width:76px;flex:none;text-align:center;padding-left:6px;padding-right:6px}
+.edFoot{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--border);flex:none;background:var(--surface)}
+.edFoot .pill{flex:1;min-height:48px}
 .toast{position:fixed;left:50%;bottom:calc(132px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--surface);border:1px solid var(--border);color:var(--text);font-size:13px;font-weight:600;border-radius:999px;padding:9px 16px;z-index:90;opacity:0;pointer-events:none;transition:opacity .25s;max-width:92vw;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,.5)}
 .toast.show{opacity:1}
 [hidden]{display:none!important}
@@ -761,17 +773,31 @@ function syncLyric(force){const p=$("#lyricsPanel");if(p.hidden)return;
 window.editLyrics=()=>{
   const ly=lyricOf(currentId)||{id:String(currentId),lines:[]};
   const lines=JSON.parse(JSON.stringify(ly.lines||[]));
-  openSheet(`<h2>Editar letra</h2><div id="edRows"></div>
-   <div class="rowBtns"><button class="pill" onclick="edAdd()">+ Línea</button>
-   <button class="pill red" onclick="edSave()">Guardar letra</button></div>`);
-  window._edLines=lines;edRender();
+  openSheet(`<div class="edHead"><h2>Editar letra</h2>
+   <button class="pill red" onclick="edSave()">Guardar</button>
+   <button class="iconBtn" onclick="closeSheet()" aria-label="Cerrar editor">✕</button></div>
+   <div id="edRows"></div>
+   <div class="edFoot"><button class="pill" onclick="edAdd()">+ Línea</button>
+   <button class="pill red" onclick="edSave()">Guardar letra</button></div>`,"editor");
+  window._edLines=lines;edRender();edViewport();
 };
+function edGrow(el){el.style.height="auto";el.style.height=el.scrollHeight+"px"}
 function edRender(){$("#edRows").innerHTML=window._edLines.map((l,i)=>`
-  <div class="editorRow"><input type="number" step="0.1" min="0" value="${Number(l.t)||0}" onchange="_edLines[${i}].t=Number(this.value)">
-  <input type="text" value="${esc(l.text)}" oninput="_edLines[${i}].text=this.value">
-  <button class="iconBtn" onclick="_edLines.splice(${i},1);edRender()" aria-label="Quitar línea">✕</button></div>`).join("")}
+  <div class="editorRow"><input type="number" step="0.1" min="0" inputmode="decimal" aria-label="Tiempo en segundos" value="${Number(l.t)||0}" onchange="_edLines[${i}].t=Number(this.value)" onfocus="edFocus(this)">
+  <textarea rows="1" aria-label="Texto de la línea" oninput="_edLines[${i}].text=this.value;edGrow(this)" onfocus="edFocus(this)">${esc(l.text)}</textarea>
+  <button class="iconBtn" onclick="_edLines.splice(${i},1);edRender()" aria-label="Quitar línea">✕</button></div>`).join("");
+  document.querySelectorAll("#edRows textarea").forEach(edGrow)}
+window.edGrow=edGrow;
+/* El teclado de iOS encoge el área visible: la hoja sigue esa altura
+   y la línea activa se desplaza al centro, nunca queda tapada. */
+function edViewport(){const vv=window.visualViewport;if(!vv||window._edVV)return;window._edVV=1;
+  const set=()=>{document.documentElement.style.setProperty("--vvh",vv.height+"px");
+    const a=document.activeElement;
+    if(a&&a.closest&&a.closest("#edRows"))setTimeout(()=>a.scrollIntoView({block:"center"}),60)};
+  vv.addEventListener("resize",set);set()}
+window.edFocus=el=>{setTimeout(()=>el.scrollIntoView({block:"center",behavior:"smooth"}),350)};
 window.edRender=edRender;
-window.edAdd=()=>{window._edLines.push({t:Math.round(audio.currentTime*10)/10,text:""});edRender()};
+window.edAdd=()=>{window._edLines.push({t:Math.round(audio.currentTime*10)/10,text:""});edRender();const r=$("#edRows");r.scrollTop=r.scrollHeight;const tas=r.querySelectorAll("textarea");if(tas.length)tas[tas.length-1].focus()};
 window.edSave=async()=>{const t=trackById(currentId);
   const entry={id:String(currentId),srcSizeBytes:t?t.sizeBytes:null,edited:true,progress:100,
     lines:window._edLines.filter(l=>l.text.trim()).sort((a,b)=>a.t-b.t)};
