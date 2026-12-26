@@ -280,6 +280,20 @@ module.exports = async (req, res) => {
           bufs.push(Buffer.from(await new Response(r.stream).arrayBuffer()));
         }
         const body = Buffer.concat(bufs);
+        // Verificar total + sha256 si el cliente los manda (26 dic 2026,
+        // «cortes en la pista»): las partes comparten ruta entre original
+        // y ligera, y una parte vieja del mismo tamaño se empalmaba sin
+        // error dejando un salto audible. Si no calza: 400 y NO se
+        // guarda ni se borran las partes; el reintento re-sube y arma.
+        if (b.totalBytes != null && body.length !== Number(b.totalBytes))
+          return sendJson(res, 400, { error: "assemble_tamano",
+            esperado: Number(b.totalBytes), armado: body.length });
+        if (b.sha256) {
+          const hash = require("crypto").createHash("sha256")
+            .update(body).digest("hex");
+          if (hash !== String(b.sha256).toLowerCase())
+            return sendJson(res, 400, { error: "assemble_hash" });
+        }
         const ext = ["mp3", "m4a", "wav"].includes(b.ext) ? b.ext : "mp3";
         const dest = b.kind === "light" ? "light/" + id + "-" + b.size + ".m4a"
           : b.kind === "letrasTemp" ? "letras-temp/" + id + ".bin"

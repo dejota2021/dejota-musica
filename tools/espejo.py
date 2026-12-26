@@ -282,10 +282,21 @@ def _download_light(fid, dest):
         head = f.read(12)
     if b"ftyp" not in head:
         tmp = dest + ".new.m4a"
+        # Una sola pasada continua, nunca por tramos (priming AAC por
+        # tramo = cortes en las uniones, 26 dic 2026); si la duración
+        # no calza con el original, no se reemplaza la copia buena.
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", part,
-                        "-vn", "-c:a", "aac", "-b:a", "128k",
+                        "-map", "0:a:0", "-vn", "-c:a", "aac", "-b:a", "128k",
                         "-ar", "44100", "-ac", "2",
                         "-movflags", "+faststart", tmp], check=True)
+        def _dur(p):
+            return float(subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries",
+                 "format=duration", "-of", "csv=p=0", p],
+                capture_output=True, text=True).stdout.strip() or 0)
+        if abs(_dur(part) - _dur(tmp)) > 0.12:
+            os.remove(tmp); os.remove(part)
+            raise RuntimeError("ligera cortada: duración no calza")
         os.remove(part)
         os.replace(tmp, dest)
     else:
