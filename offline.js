@@ -18,7 +18,7 @@
   try { base = new URL(".", document.currentScript.src).href; } catch (e) {}
 
   if ("serviceWorker" in navigator && base) {
-    navigator.serviceWorker.register(base + "sw.js?v=5", { scope: base, updateViaCache: "none" }).then(function(r){if(r&&r.update)r.update().catch(function(){})})
+    navigator.serviceWorker.register(base + "sw.js?v=6", { scope: base, updateViaCache: "none" }).then(function(r){if(r&&r.update)r.update().catch(function(){})})
       .catch(function () {});
   }
   if (navigator.storage && navigator.storage.persist) {
@@ -57,14 +57,19 @@
 
   /* Fuentes permitidas para guardar: GitHub/CDN o el m4a del propio
      origen (GitHub Pages). Jamás /api/audio de Vercel. */
-  function sourceCandidates(t) {
+  function sourceCandidates(t, force) {
     var out = [], src = "";
+    /* Reemplazo de versión (regla Dejota 26 dic 2026): la copia offline
+       vieja se elimina y la nueva se baja apenas haya conexión. La
+       fuente backend sirve la ligera exacta por tamaño/versión y
+       redirige a Cloudflare/GitHub, cero bytes por Vercel. */
+    if (force) out.push(canonicalUrl(t));
     try { src = window.__audioSrc ? window.__audioSrc(t) : ""; } catch (e) {}
     if (src && src.indexOf("/api/audio") === -1) out.push(src);
     var gh = "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" +
-      encodeURIComponent(t.id) + ".m4a";
+      encodeURIComponent(t.id) + ".m4a?v=" + encodeURIComponent(vOf(t));
     var raw = "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/" +
-      encodeURIComponent(t.id) + ".m4a";
+      encodeURIComponent(t.id) + ".m4a?v=" + encodeURIComponent(vOf(t));
     /* Solo GitHub si el shim confirma que ESTA versión ya está espejada
        (src de GitHub/origen). Si src es el backend, la ligera de GitHub
        podría ser la versión anterior: no guardar todavía. */
@@ -106,7 +111,7 @@
       await sleep(1000);
     }
     if (!navigator.onLine) throw new Error("offline");
-    var candidates = sourceCandidates(t);
+    var candidates = sourceCandidates(t, t.force);
     if (!candidates.length) throw new Error("sin-espejo-github");
     var got = null, lastErr = null;
     for (var i = 0; i < candidates.length && !got; i++) {
@@ -137,38 +142,63 @@
     if (!t) return;
     saving = true;
     try { await saveOne(t); delete retryAt[keyOf(t.id, vOf(t))]; }
-    catch (e) { retryAt[keyOf(t.id, vOf(t))] = Date.now() + 60000; }
+    catch (e) {
+      retryAt[keyOf(t.id, vOf(t))] = Date.now() + 60000;
+      /* Reintento solo: si la nueva aún no estaba espejada, se baja
+         cuando aparezca, sin esperar a que la vuelva a escuchar. */
+      if (t.force) setTimeout(function () {
+        delete retryAt[keyOf(t.id, vOf(t))]; queueSave(t, true);
+      }, 65000);
+    }
     queued.delete(keyOf(t.id, vOf(t)));
     saving = false;
     pump();
   }
 
-  function queueSave(t) {
+  function queueSave(t, force) {
     if (!t || t.id == null || !navigator.onLine) return;
     var k = keyOf(t.id, vOf(t));
     if (saved.has(k) || queued.has(k)) return;
     if (retryAt[k] && Date.now() < retryAt[k]) return;
     queued.add(k);
-    queue.push({ id: t.id, sizeBytes: t.sizeBytes, version: t.version });
+    queue.push({ id: t.id, sizeBytes: t.sizeBytes, version: t.version,
+                 force: !!force });
     pump();
   }
 
+  var lastTracks = [];
+  window.addEventListener("online", function () {
+    /* Apenas vuelve la conexión: reemplazar offline viejas. */
+    if (lastTracks.length) prune(lastTracks);
+  });
+
   async function prune(tracks) {
+    lastTracks = tracks || lastTracks;
+    var reemplazar = [];
     try {
-      var cache = await caches.open(AUDIO_CACHE), vigente = {};
+      var cache = await caches.open(AUDIO_CACHE), vigente = {}, byId = {};
       (tracks || []).forEach(function (t) {
-        if (t && t.id != null) vigente[String(t.id)] = vOf(t);
+        if (t && t.id != null) {
+          vigente[String(t.id)] = vOf(t); byId[String(t.id)] = t;
+        }
       });
       var reqs = await cache.keys();
       for (var i = 0; i < reqs.length; i++) {
         var u = new URL(reqs[i].url), id = String(u.searchParams.get("id"));
         if (id in vigente && u.searchParams.get("v") !== vigente[id]) {
+          /* Versión nueva subida: la offline anterior se elimina ya,
+             nunca suena la anterior (regla Dejota 26 dic 2026). */
           await cache.delete(reqs[i]);
           saved.delete(keyOf(id, u.searchParams.get("v")));
+          if (reemplazar.indexOf(byId[id]) === -1)
+            reemplazar.push(byId[id]);
         }
       }
     } catch (e) {}
     if (onSaved) onSaved();
+    /* Y la nueva se guarda sola apenas haya conexión (si está sin
+       conexión, el evento online vuelve a correr prune). */
+    reemplazar.forEach(function (t) { queueSave(t, true); });
   }
 
   async function hashPin(scope, pin) {
@@ -212,7 +242,7 @@
      en segundo plano las portadas de TODOS los álbumes con foto —
      incluidos los futuros apenas aparecen — a la misma caché que
      sirve sw.js en modo avión. Imagen liviana, prioridad baja. */
-  var COVER_CACHE = "mood-data-v4"; // misma caché DATA de sw.js
+  var COVER_CACHE = "mood-data-v6"; // misma caché DATA de sw.js
   var coversSeen = new Set(), coversBusy = false;
   function coverUrls() {
     var urls = [], D = window.__DATA || {};

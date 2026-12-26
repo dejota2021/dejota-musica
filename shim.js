@@ -27,7 +27,14 @@ function trackSig(t){return t?String(t.sizeBytes||"")+":"+(t.version||1):""}
 function snapshotSigs(lib){var m={};((lib&&lib.tracks)||[]).forEach(function(t){
   if(t&&t.id!=null)m[String(t.id)]=trackSig(t)});return m}
 snapshotTrackSig=snapshotSigs(D.library);
-function githubAudio(id){
+function vQuery(t){
+  // ?v=tamaño-versión (26 dic 2026): sin esto el iPhone servía de su
+  // caché la versión anterior de «UN MUNDO PA LOS 2» aunque la fila ya
+  // decía Versión 3. GitHub Pages/jsDelivr/raw ignoran la query y
+  // sirven el archivo; la clave de caché cambia con cada versión.
+  return t&&typeof t==="object"&&t.sizeBytes
+    ?"?v="+encodeURIComponent(t.sizeBytes+"-"+(t.version||1)):""}
+function githubAudio(id,t){
   // Primario GitHub Pages (Fastly, 206 + CORS verificados 25 dic 2026):
   // jsDelivr quedaba lento/pegado en el navegador de Dejota y la música
   // «no cargaba» aunque el archivo existía. jsDelivr/raw/backend quedan
@@ -36,7 +43,7 @@ function githubAudio(id){
   // origen quedaba atrapado por la caché/SW viejo y solo sonaba lo
   // guardado offline (25 dic 2026).
   return "https://dejota2021.github.io/dejota-musica/audio/"+
-    encodeURIComponent(id)+".m4a"}
+    encodeURIComponent(id)+".m4a"+vQuery(t)}
 function backendAudio(t){
   var id=t&&typeof t==="object"?t.id:t;
   var v=t&&typeof t==="object"&&t.sizeBytes?t.sizeBytes+"-"+(t.version||1):"";
@@ -52,7 +59,7 @@ window.__audioSrc=function(t){
   // de 404 y saltar a la siguiente (Barboza, 25 dic 2026).
   var espejada=t&&typeof t==="object"&&D.audio&&D.audio[String(id)]&&
     snapshotTrackSig[String(id)]===trackSig(t);
-  return espejada?githubAudio(id):backendAudio(t)};
+  return espejada?githubAudio(id,t):backendAudio(t)};
 window.__audioFallback=function(t,src){
   var id=t&&typeof t==="object"?t.id:t;
   // Cadena completa, nunca un solo intento: Pages -> jsDelivr -> raw ->
@@ -60,16 +67,15 @@ window.__audioFallback=function(t,src){
   src=String(src||"");
   if(src.indexOf("dejota2021.github.io")>-1)
     return "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/"+
-      encodeURIComponent(id)+".m4a";
+      encodeURIComponent(id)+".m4a"+vQuery(t);
   if(src.indexOf("cdn.jsdelivr.net")>-1)
     return "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/"+
-      encodeURIComponent(id)+".m4a";
+      encodeURIComponent(id)+".m4a"+vQuery(t);
   if(src.indexOf("raw.githubusercontent.com")>-1)
     return backendAudio(t);
   if(src.indexOf("/api/audio")>-1)
-    return "https://dejota2021.github.io/dejota-musica/audio/"+
-      encodeURIComponent(id)+".m4a";
-  return githubAudio(id)};
+    return githubAudio(id,t);
+  return githubAudio(id,t)};
 /* Watchdog de reproducción (25 dic 2026, «no carga la música»): si el
    <audio> queda pegado cargando sin avanzar, se cambia solo de CDN y se
    reintenta, sin que Dejota tenga que recargar. La página ya maneja el

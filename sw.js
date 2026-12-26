@@ -5,8 +5,8 @@
      escucharla; los rangos se recortan de esa copia (seek y avance
      sin conexión). Si no está guardada, el respaldo va directo a
      GitHub/CDN: cero bytes de audio por Vercel. */
-var SHELL = "mood-shell-v5";
-var DATA = "mood-data-v5";
+var SHELL = "mood-shell-v6";
+var DATA = "mood-data-v6";
 var AUDIO = "mood-audio-v1"; // no renombrar: aquí vive la música guardada
 var SCOPE = self.registration.scope;
 var SHELL_URLS = ["", "index.html", "espacio.html", "sony-camps.html",
@@ -46,10 +46,12 @@ async function serveAudio(req, url) {
   if (!hit) {
     /* No guardada: directo a GitHub/CDN, nunca bytes por Vercel. */
     var id = encodeURIComponent(url.searchParams.get("id") || "");
+    var vq = url.searchParams.get("v")
+      ? "?v=" + encodeURIComponent(url.searchParams.get("v")) : "";
     var fuentes = [
-      "https://dejota2021.github.io/dejota-musica/audio/" + id + ".m4a",
-      "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" + id + ".m4a",
-      "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/" + id + ".m4a"];
+      "https://dejota2021.github.io/dejota-musica/audio/" + id + ".m4a" + vq,
+      "https://cdn.jsdelivr.net/gh/dejota2021/dejota-musica@main/audio/" + id + ".m4a" + vq,
+      "https://raw.githubusercontent.com/dejota2021/dejota-musica/main/audio/" + id + ".m4a" + vq];
     var headers = {};
     if (req.headers.get("range")) headers.Range = req.headers.get("range");
     var ultimo = null;

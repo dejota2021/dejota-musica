@@ -357,6 +357,30 @@ def sync_audio(tracks, audio_ids, light_files):
                 os.replace(local + ".part", local)
             else:
                 _download_light(fid, local)
+                # La ligera de Drive puede ser de la versión anterior
+                # (26 dic 2026, «UN MUNDO PA LOS 2» v3: Drive/GitHub
+                # sonaban 138 s, la v3 dura 142 s). Si la duración no
+                # calza con la canción, la buena es la del backend.
+                dur = None
+                try:
+                    dur = float(subprocess.run(
+                        ["ffprobe", "-v", "error", "-show_entries",
+                         "format=duration", "-of", "csv=p=0", local],
+                        capture_output=True, text=True).stdout.strip())
+                except Exception:
+                    pass
+                esperada = float(t.get("durationSecs") or 0)
+                if dur and esperada and abs(dur - esperada) > 2.5:
+                    print(f"audio {tid}: ligera de Drive dura {dur:.0f}s "
+                          f"y la canción {esperada:.0f}s; uso backend")
+                    sys.path.insert(0, os.path.expanduser(
+                        "~/workspace/2027-mood-vercel/tools"))
+                    import almacen
+                    data = almacen.bajar(
+                        f"/api/sync?kind=raw&path=light/{tid}-{t['sizeBytes']}.m4a")
+                    with open(local + ".part", "wb") as fh:
+                        fh.write(data)
+                    os.replace(local + ".part", local)
         except Exception as e:
             print(f"audio {tid}: descarga falló ({e}); "
                   + ("conservo la copia de la repo" if os.path.exists(local)
