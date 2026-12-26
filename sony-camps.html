@@ -30,29 +30,29 @@ body{background:var(--bg);color:var(--text);font-family:"Archivo",-apple-system,
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .wrap{max-width:672px;margin:0 auto;padding:12px 16px 176px;display:flex;flex-direction:column;align-items:stretch;gap:14px}
 /* Álbum: portada 76, título 22 extrabold, meta 13 dim, Reproducir pill rojo */
-.albumHead{display:flex;gap:14px;align-items:center}
-.albumCover{width:76px;height:76px;flex:none;object-fit:cover;border-radius:16px;display:block;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+.albumHead{display:flex;gap:18px;align-items:center}
+.albumCover{width:104px;height:104px;flex:none;object-fit:cover;border-radius:16px;display:block;box-shadow:0 12px 32px rgba(0,0,0,.55)}
 .albumMeta{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
-.albumMeta h1{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.albumMeta h1{font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .albumMeta .metaLine{color:var(--dim);font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.playAll{margin-top:9px;align-self:flex-start;display:flex;align-items:center;gap:7px;background:var(--accent);color:#fff;font-weight:700;font-size:14px;border-radius:999px;padding:9px 18px;-webkit-tap-highlight-color:transparent}
+.playAll{margin-top:9px;align-self:flex-start;display:flex;align-items:center;gap:7px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;border-radius:999px;padding:13px 26px;min-height:50px;-webkit-tap-highlight-color:transparent}
 .playAll:active{transform:scale(.97)}
 .playAll svg{width:16px;height:16px;fill:currentColor;display:block}
 .loadingAlbum{color:var(--dim);font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;padding:2px 4px}
 .loadingAlbum svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;animation:spin .9s linear infinite}
 /* Listas: tarjeta surface con borde, radio 16 */
 .list{width:100%;display:flex;flex-direction:column;gap:16px}
-.listCard{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden}
-.listHead{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
+.listCard{background:#171412;border:1px solid #2b2724;border-radius:18px;overflow:hidden}
+.listHead{display:flex;align-items:center;gap:10px;padding:16px 18px}
 .listToggle{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
 .listHeadText{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.listHead .lt{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.listHead .lc{color:var(--dim);font-size:12px;font-weight:500}
-.listHead .chev{width:32px;height:32px;min-height:32px;border-radius:50%;color:var(--dim);display:grid;place-items:center;flex:none;transition:transform .2s}
+.listHead .lt{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.listHead .lc{color:var(--dim);font-size:14px;font-weight:500}
+.listHead .chev{width:24px;height:24px;min-height:24px;border-radius:50%;color:var(--dim);display:grid;place-items:center;flex:none;transition:transform .2s}
 .listHead .chev svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .listCard.closed .chev{transform:rotate(-90deg)}
 .listCard.closed .track{display:none}
-.listPlay{flex:none;width:36px;height:36px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
+.listPlay{flex:none;width:48px;height:48px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;-webkit-tap-highlight-color:transparent}
 .listPlay:active{transform:scale(.94)}
 .listPlay svg{width:15px;height:15px;fill:currentColor;display:block;margin-left:2px}
 /* Filas compactas */
@@ -177,10 +177,10 @@ body.lyrics-lock #playBtn svg{width:24px;height:24px}
 body{letter-spacing:-.01em}
 .wrap{gap:18px;padding-top:20px}
 .albumCover,.albumHead img,.albumHead .ph{box-shadow:none;border-radius:12px}
-.listCard{background:transparent;border:0;border-radius:0}
-.listHead{padding:10px 2px 4px}
-.listBody{border-top:0;padding:2px 0}
-.listFoot{border-top:0;padding:4px 0}
+.listCard{background:#171412;border:1px solid #2b2724;border-radius:18px;overflow:hidden}
+.listHead{padding:16px 18px}
+.listBody{border-top:1px solid #2b2724;padding:4px 8px}
+.listFoot{border-top:1px solid #2b2724;padding:6px 10px}
 .track{border-bottom:1px solid rgba(255,255,255,.05);padding:11px 2px}
 .track:active,.track.sel,.track.playing{background:transparent}
 .listBody .track.playing{background:transparent}
@@ -188,7 +188,8 @@ body{letter-spacing:-.01em}
 .pHandle{display:none}
 .iconBtn,.pill,.lyricsBtn{border-color:transparent;background:transparent}
 .iconBtn:hover,.pill:hover{background:var(--surface-2)}
-.pill.dashed{border-color:rgba(255,255,255,.12)}
+.pill{background:transparent;border:1px solid rgba(255,255,255,.12);color:var(--dim);border-radius:999px;padding:9px 18px;font-size:15px;font-weight:600;min-height:38px;display:inline-flex;align-items:center;justify-content:center}
+.pill.dashed{border-style:dashed;border-color:rgba(255,255,255,.16)}
 .search{background:var(--surface);border-color:transparent}
 input,select,textarea{border-color:transparent;background:var(--surface)}
 .albumCard img,.albumCard .ph{border-radius:12px}
@@ -645,7 +646,7 @@ function renderList(){
   const byId={};TRACKS.forEach((t,i)=>{if(t.id)byId[String(t.id)]=i});
   const shown=new Set();
   const section=(title,indices,key)=>{
-    if(!indices.length)return;
+    if(!indices.length&&key!=="sin")return;
     const card=document.createElement("div");
     card.className="listCard"+(openSectionKeys.has(key)?"":" closed");
     const head=document.createElement("div");head.className="listHead";
@@ -658,7 +659,7 @@ function renderList(){
     const pb=document.createElement("button");pb.className="listPlay";
     pb.setAttribute("aria-label","Reproducir lista "+title);
     pb.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
-    pb.onclick=()=>{openSectionKeys.add(key);renderList();play(indices[0],true,false,false)};
+    if(!indices.length){pb.disabled=true;pb.style.opacity=".35";pb.style.cursor="default"}else pb.onclick=()=>{openSectionKeys.add(key);renderList();play(indices[0],true,false,false)};
     head.appendChild(pb);card.appendChild(head);
     indices.forEach((i,k)=>{shown.add(i);card.appendChild(trackRow(TRACKS[i],i,k+1))});
     list.appendChild(card);
@@ -669,6 +670,7 @@ function renderList(){
     section(l.title||"Lista",indices,"list:"+String(l.id));
   }
   section("Sin lista",TRACKS.map((t,i)=>i).filter(i=>!shown.has(i)),"sin");
+  const add=document.createElement("div");add.innerHTML='<button class="pill dashed" type="button">+ Lista</button>';add.querySelector("button").onclick=()=>{const t=document.createElement("div");t.className="toast show";t.textContent="Las listas se crean en tu espacio MUSICA y se reflejan aquí.";document.body.appendChild(t);setTimeout(()=>t.remove(),3200)};list.appendChild(add);
   paintOfflineDots();
 }
 function paintOfflineDots(){
