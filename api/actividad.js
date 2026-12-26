@@ -48,7 +48,9 @@ module.exports = async (req, res) => {
       d.events.push(ev); d.updatedAt = Date.now();
       if (d.events.length > 1000) d.events = d.events.slice(-1000);
       await writeJson(PATH, d);
-      return sendJson(res, 200, { ok: true });
+      // La página dejota.art saluda con nombre+ciudad (25 dic 2026):
+      // se devuelve la ciudad/país aproximados ya detectados, sin IP.
+      return sendJson(res, 200, { ok: true, ciudad: ev.ciudad, pais: ev.pais });
     }
     if (!(pinOk(req) || espacioPinOk(req) || syncOk(req)))
       return sendJson(res, 401, { error: "sin_acceso" });
