@@ -86,6 +86,7 @@ input:focus,textarea:focus{border-color:var(--accent)}
 /* listas */
 .listCard{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden}
 .listHead{display:flex;align-items:center;gap:8px;padding:10px 12px}
+.listToggle{display:flex;align-items:center;gap:8px;flex:1;min-width:0;text-align:left;padding:0}
 .listHead .chev{width:32px;height:32px;min-height:32px;border-radius:50%;color:var(--dim);display:grid;place-items:center;flex:none;transition:transform .2s}
 .listHead .chev svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .listCard.closed .chev{transform:rotate(-90deg)}
@@ -355,10 +356,12 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 const $=s=>document.querySelector(s), esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
 let PIN="", lib=null, lyrics={tracks:[]}, notas=[], view={name:"home"}, queue=[], qIndex=-1, currentId=null, queueSource=null;
-/* Pestañas de listas en un álbum (25 dic 2026, Dejota): cerradas siempre
-   hasta darle play a una; si le da play a otra, la anterior se oculta y
-   se muestra solo la que suena. openListKey = "list:<id>" | "sin:<álbum>". */
-let openListKey=null;
+/* Pestañas de listas en un álbum (25 dic 2026, Dejota): se muestran y
+   ocultan tocando el encabezado, suenen o no; pueden estar abiertas
+   varias a la vez. Al darle play a una, esa se abre sin cerrar las demás.
+   Claves: "list:<id>" | "sin:<álbum>". */
+let openListKeys=new Set();
+window.toggleList=key=>{if(openListKeys.has(key))openListKeys.delete(key);else openListKeys.add(key);render()};
 function listKeyForTrack(t){if(!t||t.albumId==null||!lib)return null;
   const lists=lib.playlists.filter(p=>String(p.albumId)===String(t.albumId));
   if(!lists.length)return null;
@@ -491,7 +494,7 @@ function renderSearch(q){
     const s=$("#search");s.focus();s.setSelectionRange(s.value.length,s.value.length)});
 }
 window.openAlbum=id=>{const cur=trackById(currentId);
-  openListKey=cur&&String(cur.albumId)===String(id)?listKeyForTrack(cur):null;
+  if(cur&&String(cur.albumId)===String(id)){const k=listKeyForTrack(cur);if(k)openListKeys.add(k)}
   view={name:"album",id};render()};
 /* Anotaciones con check por canción: el botón de cada fila abre su lista;
    el conteo muestra pendientes/total cuando hay anotaciones. */
@@ -527,16 +530,18 @@ function renderAlbum(id){
 </div>
    ${lists.map(l=>{const ts=l.trackIds.map(trackById).filter(Boolean);
      const dur=ts.reduce((acc,t)=>acc+(t.durationSecs||0),0);return `
-     <div class="listCard${openListKey==="list:"+String(l.id)?"":" closed"}">
+     <div class="listCard${openListKeys.has("list:"+String(l.id))?"":" closed"}">
       <div class="listHead">
+       <button class="listToggle" onclick="toggleList('list:${l.id}')" aria-expanded="${openListKeys.has("list:"+String(l.id))}" aria-label="${openListKeys.has("list:"+String(l.id))?"Ocultar":"Mostrar"} lista ${esc(l.title)}">
        <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span>
-       <div class="ltWrap"><span class="lt">${esc(l.title)}</span><span class="lc">${ts.length} canciones${dur?" · "+fmtDur(dur):""}</span></div>
+       <span class="ltWrap"><span class="lt">${esc(l.title)}</span><span class="lc">${ts.length} canciones${dur?" · "+fmtDur(dur):""}</span></span></button>
        <button class="listPlay" onclick="playList('${l.id}')" aria-label="Reproducir lista"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button></div>
       <div class="listBody">${trackRows(ts,id)}</div>
      </div>`}).join("")}
-   ${lists.length&&rest.length?`<div class="listCard${openListKey==="sin:"+String(id)?"":" closed"}"><div class="listHead">
+   ${lists.length&&rest.length?`<div class="listCard${openListKeys.has("sin:"+String(id))?"":" closed"}"><div class="listHead">
+      <button class="listToggle" onclick="toggleList('sin:${id}')" aria-expanded="${openListKeys.has("sin:"+String(id))}" aria-label="${openListKeys.has("sin:"+String(id))?"Ocultar":"Mostrar"} Sin lista">
       <span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span>
-      <div class="ltWrap"><span class="lt">Sin lista</span><span class="lc">${rest.length} canciones</span></div><button class="listPlay" onclick="playSinLista('${id}')" aria-label="Reproducir Sin lista"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button></div>
+      <span class="ltWrap"><span class="lt">Sin lista</span><span class="lc">${rest.length} canciones</span></span></button><button class="listPlay" onclick="playSinLista('${id}')" aria-label="Reproducir Sin lista"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></button></div>
       <div class="listBody">${trackRows(rest,id)}</div></div>`:""}
    ${lists.length?"":trackRows(all,id)}`;
 }
@@ -606,17 +611,17 @@ window.playRandom=()=>{if(!lib||!lib.tracks.length)return;shuffle=true;
   lyricsWanted=true;maybeOpenLyrics(trackById(currentId));renderPlayer()};
 window.playAlbum=id=>{const q=albumQueue(id);if(q.length)setQueue(q,q[0],{kind:"album",id:String(id)})};
 window.playList=id=>{const p=lib.playlists.find(x=>String(x.id)===String(id));if(!p||!p.trackIds.length)return;
-  if(p.albumId!=null){openListKey="list:"+String(p.id);
+  if(p.albumId!=null){openListKeys.add("list:"+String(p.id));
     setQueue(albumQueue(p.albumId),p.trackIds[0],{kind:"album",id:String(p.albumId)})}
   else setQueue(p.trackIds,p.trackIds[0],{kind:"playlist",id:String(p.id)})};
 window.playSinLista=albumId=>{const lists=lib.playlists.filter(p=>String(p.albumId)===String(albumId));
   const inLists=new Set(lists.flatMap(l=>l.trackIds.map(String)));
   const rest=albumTracks(albumId).filter(t=>!inLists.has(String(t.id)));
-  if(!rest.length)return;openListKey="sin:"+String(albumId);
+  if(!rest.length)return;openListKeys.add("sin:"+String(albumId));
   setQueue(albumQueue(albumId),rest[0].id,{kind:"album",id:String(albumId)})};
 function playCurrent(){const id=queue[qIndex];const t=trackById(id);if(!t)return;
   if(String(id)!==String(currentId))nuevaSeleccion();
-  currentId=id;openListKey=listKeyForTrack(t);
+  currentId=id;{const k=listKeyForTrack(t);if(k)openListKeys.add(k)}
   const src=audioUrl(t);if(audio.dataset.src!==src){const at=audio.dataset.id===String(id)?audio.currentTime:0;audio.src=src;audio.dataset.id=String(id);audio.dataset.src=src;if(at)audio.addEventListener("loadedmetadata",function once(){audio.removeEventListener("loadedmetadata",once);try{audio.currentTime=Math.min(at,audio.duration||at)}catch(e){}})}
   audio.play().catch(()=>{});
   if(view.name==="album"&&t.albumId!=null&&String(view.id)!==String(t.albumId))view={name:"album",id:t.albumId};

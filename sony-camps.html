@@ -44,6 +44,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .list{width:100%;display:flex;flex-direction:column;gap:16px}
 .listCard{background:var(--surface);border:1px solid var(--border);border-radius:16px;overflow:hidden}
 .listHead{display:flex;align-items:center;gap:10px;padding:14px 16px 6px}
+.listToggle{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;padding:0;background:none;border:0;color:inherit;font:inherit;cursor:pointer}
 .listHeadText{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .listHead .lt{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .listHead .lc{color:var(--dim);font-size:12px;font-weight:500}
@@ -389,10 +390,11 @@ let TRACKS=(IS_SONY||CUSTOM_CODE)?[]:[
  {title:"Intermitente",artist:"Dejota"}
 ];
 let LISTS=[]; // listas del álbum reveladas: [{id,title,trackIds}]
-/* Pestañas de listas (25 dic 2026, Dejota): cerradas siempre hasta darle
-   play a una; si le da play a otra, la anterior se oculta y se muestra
-   solo la que suena. openSectionKey = "list:<id>" | "sin". */
-let openSectionKey=null;
+/* Pestañas de listas (25 dic 2026, Dejota): se muestran y ocultan
+   tocando el encabezado, suenen o no; pueden estar abiertas varias a
+   la vez. Al darle play a una, esa se abre sin cerrar las demás.
+   Claves: "list:<id>" | "sin". */
+let openSectionKeys=new Set();
 function sectionKeyForTrack(t){if(!t||!LISTS.length)return null;
   const l=LISTS.find(x=>(x.trackIds||[]).map(String).includes(String(t.id)));
   return l?"list:"+String(l.id):"sin"}
@@ -645,13 +647,18 @@ function renderList(){
   const section=(title,indices,key)=>{
     if(!indices.length)return;
     const card=document.createElement("div");
-    card.className="listCard"+(openSectionKey===key?"":" closed");
+    card.className="listCard"+(openSectionKeys.has(key)?"":" closed");
     const head=document.createElement("div");head.className="listHead";
-    head.innerHTML=`<span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span><span class="listHeadText"><span class="lt">${esc(title)}</span><span class="lc">${indices.length}${indices.length===1?" canción":" canciones"}</span></span>`;
+    const tg=document.createElement("button");tg.className="listToggle";
+    tg.setAttribute("aria-expanded",openSectionKeys.has(key)?"true":"false");
+    tg.setAttribute("aria-label",(openSectionKeys.has(key)?"Ocultar":"Mostrar")+" lista "+title);
+    tg.innerHTML=`<span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></span><span class="listHeadText"><span class="lt">${esc(title)}</span><span class="lc">${indices.length}${indices.length===1?" canción":" canciones"}</span></span>`;
+    tg.onclick=()=>{if(openSectionKeys.has(key))openSectionKeys.delete(key);else openSectionKeys.add(key);renderList()};
+    head.appendChild(tg);
     const pb=document.createElement("button");pb.className="listPlay";
     pb.setAttribute("aria-label","Reproducir lista "+title);
     pb.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>';
-    pb.onclick=()=>{openSectionKey=key;renderList();play(indices[0],true,false,false)};
+    pb.onclick=()=>{openSectionKeys.add(key);renderList();play(indices[0],true,false,false)};
     head.appendChild(pb);card.appendChild(head);
     indices.forEach((i,k)=>{shown.add(i);card.appendChild(trackRow(TRACKS[i],i,k+1))});
     list.appendChild(card);
@@ -1002,7 +1009,7 @@ function play(i,announce,forceNew,openLyrics){
   if(target!==idx||forceNew)currentSelection++;
   idx=target;const t=TRACKS[idx];
   if(LISTS.length){const k=sectionKeyForTrack(t);
-    if(k!==openSectionKey){openSectionKey=k;renderList()}}
+    if(k&&!openSectionKeys.has(k)){openSectionKeys.add(k);renderList()}}
   setIdleCover(false);
   $("pTitle").innerHTML=titleHtml(t);$("pArtist").textContent=t.artist;
   document.querySelectorAll(".track").forEach((el,j)=>el.classList.toggle("playing",j===idx));

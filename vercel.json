@@ -20,5 +20,8 @@
       ]
     }
   ],
-  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- api index.html espacio.html actividad.html 404.html shim.js offline.js sw.js vercel.json 2027mood sony catalogo 3m3 sony-camps sony-camps.html espacio sony-camps/index.html && exit 0 || exit 1"
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- api index.html espacio.html actividad.html 404.html shim.js offline.js sw.js vercel.json 2027mood sony catalogo 3m3 sony-camps sony-camps.html espacio sony-camps/index.html && exit 0 || exit 1",
+  "git": {
+    "deploymentEnabled": false
+  }
 }
