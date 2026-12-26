@@ -47,9 +47,12 @@ module.exports = async (req, res) => {
       const sTracks = (snap.tracks || []).filter(t => String(t.albumId) === String(sAlb.id))
         .sort((a, b) => (a.position || 0) - (b.position || 0));
       if (sTracks.length) {
-        const liveById = new Map((album.tracks || []).map(t => [String(t.id), t]));
-        album.tracks = sTracks.map(t => Object.assign({}, t, liveById.get(String(t.id)) || {},
-          { title: t.title, position: t.position }));
+        // Fusión, nunca reemplazo (25 dic 2026: «Y QUE BENJI» re-subida
+        // no se veía porque la foto vieja del espejo pisaba la lista
+        // viva con la canción nueva): unión por id, vivo manda.
+        const byId = new Map(sTracks.map(t => [String(t.id), t]));
+        for (const t of album.tracks || []) byId.set(String(t.id), Object.assign({}, byId.get(String(t.id)) || {}, t));
+        album.tracks = [...byId.values()].sort((a, b) => (a.position || 0) - (b.position || 0));
       }
     }
   } catch (e) {}
