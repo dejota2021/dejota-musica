@@ -241,6 +241,14 @@ module.exports = async (req, res) => {
         if (i >= 0 && (cur.tracks[i].lines || []).length && !(e.lines || []).length
             && Number(cur.tracks[i].srcSizeBytes) === Number(e.srcSizeBytes))
           return sendJson(res, 200, { ok: true, kept: "letra_lista" });
+        // Un progreso <100 tampoco pisa una letra completa del mismo
+        // audio (25 dic 2026: retranscripción en bucle por lectura
+        // parcial degradaba letras listas a «Letra 5%»).
+        if (i >= 0 && (cur.tracks[i].lines || []).length &&
+            (cur.tracks[i].progress == null || Number(cur.tracks[i].progress) === 100) &&
+            e.progress != null && Number(e.progress) < 100 &&
+            Number(cur.tracks[i].srcSizeBytes) === Number(e.srcSizeBytes))
+          return sendJson(res, 200, { ok: true, kept: "letra_lista" });
         if (i >= 0) cur.tracks[i] = e; else cur.tracks.push(e);
         return sendJson(res, 200, { ok: true, changed: await writeJson("lyrics.json", cur) });
       }
