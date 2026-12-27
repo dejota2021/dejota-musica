@@ -149,7 +149,10 @@ def main():
                 "durationSecs": t.get("durationSecs"),
                 "sizeBytes": t.get("sizeBytes"),
                 "position": t.get("position", 0),
-                "version": t.get("version", 1)}
+                "version": t.get("version", 1),
+                # BPM original analizado automaticamente en el espacio
+                # (tempo 40-180 BPM en la web de prueba y Mix).
+                "bpm": t.get("bpm")}
 
     album_objs = [{"id": a["id"], "title": a.get("title", ""),
                    "artist": a.get("artist", ""),
