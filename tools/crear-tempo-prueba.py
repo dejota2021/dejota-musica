@@ -194,17 +194,71 @@ audio.addEventListener("loadedmetadata",()=>{applyTempo();paintTempo()});
    SIEMPRE desde GitHub Pages (nada de audio pesado por Vercel), igual
    que el audio normal. Dos elementos sincronizados (la voz manda) con
    la ruedita de tempo en BPM en la misma ventana. Al cerrar Mix, la
-   cancion principal retoma donde iba. */
+   cancion principal retoma donde iba.
+   El volumen de cada stem va por WebAudio (MediaElementSource ->
+   GainNode -> destino), NUNCA por audio.volume: en iOS Safari es de
+   solo lectura y los sliders eran decorativos en el iPhone (Dejota,
+   27 dic 2026: "se sigue escuchando solo la original"). GitHub Pages
+   sirve los stems con Access-Control-Allow-Origin: * (verificado) y
+   los elementos llevan crossOrigin="anonymous", asi que WebAudio no
+   los silencia por CORS. Al abrir Mix con la cancion sonando, la
+   original se pausa y los stems toman el relevo en la misma
+   posicion; si estaba en pausa, Mix queda en pausa en ese punto. */
 let mixVoz=null,mixPista=null,mixPlaying=false,mixSyncTimer=null,mixTrackId=null;
 let vozVol=100,pistaVol=100;
+let mixCtx=null,vozGain=null,pistaGain=null,mixKeeper=null,mixResumeMain=false;
 function mixEls(){
-  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","")}
-  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","")}
+  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","");mixVoz.crossOrigin="anonymous"}
+  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","");mixPista.crossOrigin="anonymous"}
   return[mixVoz,mixPista];
 }
+function ensureMixGraph(){
+  if(mixCtx)return mixCtx;
+  if(!mixVoz||!mixPista)return null;
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC)return null;
+  try{
+    mixCtx=new AC();
+    vozGain=mixCtx.createGain();pistaGain=mixCtx.createGain();
+    vozGain.gain.value=vozVol/100;pistaGain.gain.value=pistaVol/100;
+    mixCtx.createMediaElementSource(mixVoz).connect(vozGain);
+    mixCtx.createMediaElementSource(mixPista).connect(pistaGain);
+    vozGain.connect(mixCtx.destination);
+    pistaGain.connect(mixCtx.destination);
+    return mixCtx;
+  }catch(e){mixCtx=null;return null}
+}
+async function resumeMixGraph(){
+  const ctx=ensureMixGraph();
+  if(!ctx)return false;
+  if(ctx.state==="running")return true;
+  await Promise.race([ctx.resume().catch(()=>{}),
+    new Promise(r=>setTimeout(r,600))]);
+  return ctx.state==="running";
+}
+/* Bucle silencioso: mantiene la sesion de audio en "playback" para
+   que WebAudio no se silencie con el interruptor de silencio del
+   iPhone (un <audio> sonando, aunque sea silencio, lo logra). */
+let silentLoopUrl=null;
+function keeperEl(){
+  if(mixKeeper)return mixKeeper;
+  if(!silentLoopUrl){
+    const sr=8000,n=sr/10,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+    const txt=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+    txt(0,"RIFF");v.setUint32(4,36+n*2,true);txt(8,"WAVEfmt ");
+    v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+    v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);
+    v.setUint16(32,2,true);v.setUint16(34,16,true);
+    txt(36,"data");v.setUint32(40,n*2,true);
+    silentLoopUrl=URL.createObjectURL(new Blob([buf],{type:"audio/wav"}));
+  }
+  mixKeeper=new Audio(silentLoopUrl);
+  mixKeeper.loop=true;mixKeeper.setAttribute("playsinline","");
+  return mixKeeper;
+}
 function applyMixVolumes(){
-  if(mixVoz)mixVoz.volume=vozVol/100;
-  if(mixPista)mixPista.volume=pistaVol/100;
+  if(mixCtx&&vozGain)vozGain.gain.setTargetAtTime(vozVol/100,mixCtx.currentTime,0.03);
+  if(mixCtx&&pistaGain)pistaGain.gain.setTargetAtTime(pistaVol/100,mixCtx.currentTime,0.03);
   const vv=$("#vozVal"),pv=$("#pistaVal");
   if(vv)vv.textContent=vozVol+"%";
   if(pv)pv.textContent=pistaVol+"%";
@@ -225,17 +279,32 @@ function paintMixPlay(){
   const b=$("#mixPlayBtn");
   if(b)b.innerHTML=`<svg viewBox="0 0 24 24">${mixPlaying?'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>'}</svg>`;
 }
-window.toggleMix=()=>{
-  if(!mixVoz||!mixPista)return;
-  if(mixPlaying){
-    mixVoz.pause();mixPista.pause();mixPlaying=false;paintMixPlay();return;
-  }
+function pauseMix(){
+  if(mixVoz)mixVoz.pause();
+  if(mixPista)mixPista.pause();
+  if(mixKeeper)mixKeeper.pause();
+  mixPlaying=false;paintMixPlay();
+}
+async function startMix(){
+  if(!mixVoz||!mixPista||mixPlaying)return;
   audio.pause();
+  const audible=await resumeMixGraph();
+  if(!audible){toast("Toca reproducir para escuchar voz y pista.");return}
+  keeperEl().play().catch(()=>{});
   mixPista.currentTime=mixVoz.currentTime;
   applyTempo();applyMixVolumes();
-  Promise.all([mixVoz.play(),mixPista.play()])
-    .then(()=>{mixPlaying=true;paintMixPlay()})
-    .catch(()=>toast("No se pudo reproducir la mezcla. Toca otra vez."));
+  try{
+    await Promise.all([mixVoz.play(),mixPista.play()]);
+    mixPlaying=true;paintMixPlay();
+  }catch(e){
+    if(mixKeeper)mixKeeper.pause();
+    toast("No se pudo reproducir la mezcla. Toca otra vez.");
+  }
+}
+window.toggleMix=()=>{
+  if(!mixVoz||!mixPista)return;
+  if(mixPlaying){mixResumeMain=false;pauseMix();return}
+  startMix();
 };
 window.seekMix=v=>{
   if(!mixVoz||!mixPista||!mixVoz.duration)return;
@@ -243,15 +312,16 @@ window.seekMix=v=>{
   mixVoz.currentTime=t;mixPista.currentTime=t;
 };
 function stopMix(handBack){
-  const wasPlaying=mixPlaying;
+  const resumeMain=mixPlaying||mixResumeMain;
   const pos=mixVoz?mixVoz.currentTime:0;
   if(mixVoz)mixVoz.pause();
   if(mixPista)mixPista.pause();
-  mixPlaying=false;
+  if(mixKeeper)mixKeeper.pause();
+  mixPlaying=false;mixResumeMain=false;
   if(mixSyncTimer){clearInterval(mixSyncTimer);mixSyncTimer=null}
   if(handBack&&mixTrackId!=null&&String(mixTrackId)===String(currentId)){
     if(audio.duration)audio.currentTime=Math.min(pos,audio.duration);
-    if(wasPlaying)audio.play().catch(()=>{});
+    if(resumeMain)audio.play().catch(()=>{});
   }
   mixTrackId=null;
 }
@@ -260,9 +330,14 @@ window.openMix=async()=>{
   const t=trackById(currentId);
   if(!t){toast("Elige una canción primero");return}
   const a=albumById(t.albumId),p=$("#mixPanel");
+  const mainWasPlaying=!audio.paused&&!audio.ended;
   stopMix(false);
   mixTrackId=t.id;
   p.hidden=false;
+  p.onpointerdown=()=>{resumeMixGraph()};
+  /* Grafo creado ya, dentro del toque que abre Mix: iOS deja el
+     contexto corriendo solo si nace/resume con gesto del usuario. */
+  mixEls();ensureMixGraph();resumeMixGraph();
   p.innerHTML=`<div class="mixCol">
    <div class="mixTop">
     <button class="down" onclick="closeMix()" aria-label="Cerrar Mix"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
@@ -302,16 +377,25 @@ window.openMix=async()=>{
     return;
   }
   const[voz,pista]=mixEls();
+  ensureMixGraph();
+  mixResumeMain=mainWasPlaying;
   voz.src=vozUrl;pista.src=pistaUrl;
   const startAt=audio.currentTime||0;
+  let cued=false;
+  const cueMix=()=>{
+    if(cued||!voz.duration)return;
+    cued=true;
+    const from=mainWasPlaying?(audio.currentTime||0):startAt;
+    const target=Math.min(from,Math.max(0,voz.duration-0.2));
+    voz.currentTime=target;pista.currentTime=target;
+    const dur=$("#mixDur");if(dur)dur.textContent=fmt(voz.duration);
+    if(mainWasPlaying)startMix();
+  };
   voz.addEventListener("loadedmetadata",function once(){
     voz.removeEventListener("loadedmetadata",once);
-    if(voz.duration){
-      const target=Math.min(startAt,Math.max(0,voz.duration-0.2));
-      voz.currentTime=target;pista.currentTime=target;
-      const dur=$("#mixDur");if(dur)dur.textContent=fmt(voz.duration);
-    }
+    cueMix();
   });
+  if(voz.readyState>=1)cueMix();
   voz.ontimeupdate=()=>{
     const bar=$("#mixSeek"),cur=$("#mixCur");
     if(bar&&document.activeElement!==bar&&voz.duration){
@@ -320,7 +404,8 @@ window.openMix=async()=>{
     if(cur)cur.textContent=fmt(voz.currentTime);
   };
   voz.onended=()=>{
-    mixPlaying=false;paintMixPlay();
+    mixPlaying=false;mixResumeMain=false;paintMixPlay();
+    if(mixKeeper)mixKeeper.pause();
     voz.currentTime=0;pista.currentTime=0;
   };
   body.innerHTML=`
@@ -355,7 +440,9 @@ window.openMix=async()=>{
   mixSyncTimer=setInterval(()=>{
     if(!mixPlaying||!mixVoz||!mixPista)return;
     if(!audio.paused){ /* la principal arrancó: Mix se pausa, nada doble */
-      mixVoz.pause();mixPista.pause();mixPlaying=false;paintMixPlay();return;
+      mixVoz.pause();mixPista.pause();
+      if(mixKeeper)mixKeeper.pause();
+      mixPlaying=false;mixResumeMain=false;paintMixPlay();return;
     }
     if(Math.abs(mixVoz.currentTime-mixPista.currentTime)>0.08)
       mixPista.currentTime=mixVoz.currentTime;
