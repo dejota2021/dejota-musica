@@ -506,16 +506,10 @@ function applyTempoTo(el){
   if(el.playbackRate!==rate)el.playbackRate=rate;
 }
 function applyTempo(){applyTempoTo(audio);
-  /* Stems siempre a tiempo original 1.00x (Dejota, 27 dic 2026:
-     "aplicar el cambio de tempo solo en version original, en la
-     version stem solo el tiempo original"): el tempo nunca toca
-     voz/pista; el vigilante solo cierra el offset de arranque. */
-  if(mixVoz){mixVoz.defaultPlaybackRate=1;
-    if(mixVoz.playbackRate!==1)mixVoz.playbackRate=1}
-  if(mixPista){try{mixPista.preservesPitch=true}catch(e){}
-    try{mixPista.webkitPreservesPitch=true}catch(e){}
-    mixPista.defaultPlaybackRate=1}
-  if(typeof mixSyncTick==="function")mixSyncTick()}
+  /* El tempo (BPM) SOLO aplica a la cancion original normal. Los
+     stems de Mix estan bloqueados a tiempo original 1.00x y suenan
+     desde buffers en un solo AudioContext: applyTempo ni los toca
+     (Dejota, 27 dic 2026). */}
 function paintTempo(){
   const s=syncTempoTrack();
   const target=s.target==null?BPM_MIN:s.target;
@@ -550,102 +544,57 @@ window.tempoDelta=d=>{
 window.tempoOriginal=()=>{const s=syncTempoTrack();if(s.original!=null)setTempoBpm(s.original)};
 audio.addEventListener("loadedmetadata",()=>{applyTempo();paintTempo()});
 
-/* ---------- Mix: voz y pista separadas, un solo reloj maestro ----------
+/* ---------- Mix: voz y pista separadas, un solo reloj ----------
    Separacion 100% MANUAL, cancion por cancion (Dejota, 27 dic 2026:
    "No hacerlo automaticamente. Yo selecciono cada una que necesite
    despues"): aqui nunca se pide una separacion; solo suenan los
    stems que el ya pidio desde el espacio MUSICA. Los stems se cargan
    SIEMPRE desde GitHub Pages (nada de audio pesado por Vercel), igual
-   que el audio normal. Dos elementos sincronizados (la voz manda) con
-   la ruedita de tempo en BPM en la misma ventana. Al cerrar Mix, la
-   cancion principal retoma donde iba.
-   El volumen de cada stem va por WebAudio (MediaElementSource ->
-   GainNode -> destino), NUNCA por audio.volume: en iOS Safari es de
-   solo lectura y los sliders eran decorativos en el iPhone (Dejota,
-   27 dic 2026: "se sigue escuchando solo la original"). GitHub Pages
-   sirve los stems con Access-Control-Allow-Origin: * (verificado) y
-   los elementos llevan crossOrigin="anonymous", asi que WebAudio no
-   los silencia por CORS. Al abrir Mix con la cancion sonando, la
-   original se pausa y los stems toman el relevo en la misma
-   posicion; si estaba en pausa, Mix queda en pausa en ese punto. */
-let mixVoz=null,mixPista=null,mixPlaying=false,mixSyncTimer=null,mixTrackId=null;
+   que el audio normal. Al cerrar Mix, la cancion principal retoma
+   donde iba.
+   Stems BLOQUEADOS a tiempo original 1.00x: el cambio de tempo
+   (BPM) solo aplica a la cancion original normal, nunca a voz/pista
+   (Dejota, 27 dic 2026: "el que se le puede cambiar el BPM es la
+   cancion original normal... los stems simplemente tambien estan por
+   separados pero no se le cambia el tempo en ningun momento. Esas
+   estan bloqueadas").
+   Sincronia por construccion, no por correccion: los dos stems se
+   descargan y decodifican a AudioBuffer y suenan desde UN solo
+   AudioContext, programados con el mismo instante de arranque y el
+   mismo offset (start(when, offset) identico en voz y pista).
+   Comparten reloj de muestra: deriva 0 ms por diseno, sin vigilante
+   corrigiendo despues. Antes eran dos elementos <audio>
+   persiguiendose con micro-velocidad y en el iPhone de Dejota
+   arrancaban +396 ms desfasados ("Asi no funciona esa sincronia").
+   Seek/pausa/play/entrar-salir reprograman ambos buffers desde la
+   misma posicion. Volumen por GainNode, nunca audio.volume (en iOS
+   Safari es de solo lectura y los sliders eran decorativos).
+   GitHub Pages sirve los stems con Access-Control-Allow-Origin: *
+   (verificado), asi que fetch+decode no choca con CORS. Al abrir
+   Mix con la cancion sonando, la original se pausa y los stems
+   toman el relevo en la misma posicion; si estaba en pausa, Mix
+   queda en pausa en ese punto. */
+let mixPlaying=false,mixTrackId=null,mixProgressTimer=null,mixOpenGen=0;
 let vozVol=100,pistaVol=100;
 let mixCtx=null,vozGain=null,pistaGain=null,mixKeeper=null,mixResumeMain=false;
-let mixStalled=null,mixHardResyncAt=0,mixShownDrift=0;
-/* Reloj comun de la mezcla (27 dic 2026, Dejota: "el cambio de tempo
-   de voz y pista separado crea conflicto, se desincronizan"): la voz
-   manda y la pista la sigue con micro-velocidad (+-8% maximo, pitch
-   conservado, sin cortes) revisada cada 100 ms. Corregir buscando
-   (currentTime) hacia que la pista se trabara recargando y derivara
-   mas. Solo con deriva >350 ms se pausa, se iguala y se reanuda
-   juntos; si un stem se queda cargando, el otro se pausa. */
-function mixSyncTick(){
-  if(!mixVoz||!mixPista)return;
-  const tempo=1; /* stems a tiempo original siempre */
-  if(!mixPlaying||mixStalled){
-    if(mixPista.playbackRate!==tempo)mixPista.playbackRate=tempo;
-    return;
-  }
-  if(!audio.paused){ /* la principal arranco: Mix se pausa, nada doble */
-    mixVoz.pause();mixPista.pause();
-    if(mixKeeper)mixKeeper.pause();
-    mixPlaying=false;mixResumeMain=false;paintMixPlay();return;
-  }
-  const drift=mixVoz.currentTime-mixPista.currentTime;
-  const driftMs=Math.round(drift*1000);
-  if(Math.abs(driftMs-mixShownDrift)>=3){
-    mixShownDrift=driftMs;
-    const el=$("#mixDrift");
-    if(el)el.textContent="Sincronía voz/pista: "+(driftMs>0?"+":"")+driftMs+" ms";
-  }
-  if(Math.abs(drift)>0.35&&Date.now()-mixHardResyncAt>2000){
-    mixHardResyncAt=Date.now();
-    mixVoz.pause();mixPista.pause();
-    mixPista.currentTime=mixVoz.currentTime;
-    mixPista.playbackRate=tempo;
-    Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
-    return;
-  }
-  const factor=Math.abs(drift)<0.008?0:Math.max(-0.08,Math.min(0.08,drift*2));
-  const rate=tempo*(1+factor);
-  if(Math.abs(mixPista.playbackRate-rate)>0.001)mixPista.playbackRate=rate;
-}
-function mixWaiting(el){
-  if(!mixPlaying||mixStalled)return;
-  mixStalled=el;
-  (el===mixVoz?mixPista:mixVoz).pause();
-}
-function mixCanPlay(el){
-  if(mixStalled!==el||!mixPlaying)return;
-  mixStalled=null;
-  mixPista.currentTime=mixVoz.currentTime;
-  mixPista.playbackRate=1;
-  Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
-}
-function mixEls(){
-  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","");mixVoz.crossOrigin="anonymous";
-    mixVoz.addEventListener("waiting",()=>mixWaiting(mixVoz));
-    mixVoz.addEventListener("canplay",()=>mixCanPlay(mixVoz))}
-  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","");mixPista.crossOrigin="anonymous";
-    mixPista.addEventListener("waiting",()=>mixWaiting(mixPista));
-    mixPista.addEventListener("canplay",()=>mixCanPlay(mixPista))}
-  return[mixVoz,mixPista];
-}
+let mixVozBuf=null,mixPistaBuf=null,mixVozSrc=null,mixPistaSrc=null;
+let mixGen=0,mixStartedAt=0,mixStartOffset=0,mixPausedPos=0,mixDuration=0,mixReady=false;
 function ensureMixGraph(){
-  if(mixCtx)return mixCtx;
-  if(!mixVoz||!mixPista)return null;
+  if(mixCtx&&vozGain)return mixCtx;
   const AC=window.AudioContext||window.webkitAudioContext;
   if(!AC)return null;
   try{
-    mixCtx=new AC();
-    vozGain=mixCtx.createGain();pistaGain=mixCtx.createGain();
-    vozGain.gain.value=vozVol/100;pistaGain.gain.value=pistaVol/100;
-    mixCtx.createMediaElementSource(mixVoz).connect(vozGain);
-    mixCtx.createMediaElementSource(mixPista).connect(pistaGain);
-    vozGain.connect(mixCtx.destination);
-    pistaGain.connect(mixCtx.destination);
+    /* El contexto nace dentro del toque que abre Mix: iOS solo lo
+       deja corriendo si nace/resume con gesto del usuario. */
+    mixCtx=mixCtx||new AC();
+    if(!vozGain||!pistaGain){
+      vozGain=mixCtx.createGain();pistaGain=mixCtx.createGain();
+      vozGain.gain.value=vozVol/100;pistaGain.gain.value=pistaVol/100;
+      vozGain.connect(mixCtx.destination);
+      pistaGain.connect(mixCtx.destination);
+    }
     return mixCtx;
-  }catch(e){mixCtx=null;return null}
+  }catch(e){return null}
 }
 async function resumeMixGraph(){
   const ctx=ensureMixGraph();
@@ -698,47 +647,90 @@ function paintMixPlay(){
   const b=$("#mixPlayBtn");
   if(b)b.innerHTML=`<svg viewBox="0 0 24 24">${mixPlaying?'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>'}</svg>`;
 }
+function mixPositionNow(){
+  if(!mixPlaying||!mixCtx)return mixPausedPos;
+  const pos=mixStartOffset+Math.max(0,mixCtx.currentTime-mixStartedAt);
+  return mixDuration>0?Math.min(pos,mixDuration):pos;
+}
+function mixStopSources(){
+  mixGen++;
+  [mixVozSrc,mixPistaSrc].forEach(src=>{
+    if(!src)return;
+    src.onended=null;
+    try{src.stop()}catch(e){}
+    try{src.disconnect()}catch(e){}
+  });
+  mixVozSrc=null;mixPistaSrc=null;
+}
+/* Programa voz y pista en el MISMO instante y desde el MISMO offset,
+   a 1.00x exacto (tempo bloqueado en stems): pegadas muestra a
+   muestra, sin nada que corregir despues. */
+function mixSchedule(offset){
+  if(!mixCtx||!mixVozBuf||!mixPistaBuf||!vozGain||!pistaGain)return false;
+  mixStopSources();
+  const gen=mixGen;
+  const make=(buf,gain)=>{
+    const src=mixCtx.createBufferSource();
+    src.buffer=buf;src.playbackRate.value=1;src.connect(gain);
+    return src;
+  };
+  mixVozSrc=make(mixVozBuf,vozGain);
+  mixPistaSrc=make(mixPistaBuf,pistaGain);
+  mixVozSrc.onended=()=>{
+    if(gen!==mixGen)return;
+    mixPlaying=false;mixResumeMain=false;paintMixPlay();
+    if(mixKeeper)mixKeeper.pause();
+    mixPausedPos=0;paintMixProgress();
+  };
+  const when=mixCtx.currentTime+0.08;
+  mixVozSrc.start(when,offset);
+  mixPistaSrc.start(when,offset);
+  mixStartedAt=when;mixStartOffset=offset;mixPausedPos=offset;
+  return true;
+}
+function paintMixProgress(){
+  const bar=$("#mixSeek"),cur=$("#mixCur");
+  const pos=mixPositionNow();
+  if(bar&&document.activeElement!==bar&&mixDuration){
+    bar.value=Math.round(pos/mixDuration*1000);paintRange(bar);
+  }
+  if(cur)cur.textContent=fmt(pos);
+}
 function pauseMix(){
-  if(mixVoz)mixVoz.pause();
-  if(mixPista)mixPista.pause();
+  mixPausedPos=mixPositionNow();
+  mixStopSources();
   if(mixKeeper)mixKeeper.pause();
-  mixPlaying=false;paintMixPlay();
+  mixPlaying=false;paintMixPlay();paintMixProgress();
 }
 async function startMix(){
-  if(!mixVoz||!mixPista||mixPlaying)return;
+  if(!mixReady||mixPlaying)return;
   audio.pause();
   const audible=await resumeMixGraph();
   if(!audible){toast("Toca reproducir para escuchar voz y pista.");return}
   keeperEl().play().catch(()=>{});
-  mixPista.currentTime=mixVoz.currentTime;
-  applyTempo();applyMixVolumes();
-  try{
-    await Promise.all([mixVoz.play(),mixPista.play()]);
-    mixPlaying=true;paintMixPlay();
-  }catch(e){
-    if(mixKeeper)mixKeeper.pause();
-    toast("No se pudo reproducir la mezcla. Toca otra vez.");
-  }
+  applyMixVolumes();
+  if(mixSchedule(mixPausedPos)){mixPlaying=true;paintMixPlay()}
 }
 window.toggleMix=()=>{
-  if(!mixVoz||!mixPista)return;
+  if(!mixReady)return;
   if(mixPlaying){mixResumeMain=false;pauseMix();return}
   startMix();
 };
 window.seekMix=v=>{
-  if(!mixVoz||!mixPista||!mixVoz.duration)return;
-  const t=v/1000*mixVoz.duration;
-  mixVoz.currentTime=t;mixPista.currentTime=t;
-  mixSyncTick();
+  if(!mixReady||!mixDuration)return;
+  const t=Math.max(0,Math.min(v/1000*mixDuration,Math.max(0,mixDuration-0.05)));
+  if(mixPlaying)mixSchedule(t);else mixPausedPos=t;
+  paintMixProgress();
 };
 function stopMix(handBack){
   const resumeMain=mixPlaying||mixResumeMain;
-  const pos=mixVoz?mixVoz.currentTime:0;
-  if(mixVoz)mixVoz.pause();
-  if(mixPista)mixPista.pause();
+  const pos=mixPositionNow();
+  mixOpenGen++;
+  mixStopSources();
   if(mixKeeper)mixKeeper.pause();
-  mixPlaying=false;mixResumeMain=false;
-  if(mixSyncTimer){clearInterval(mixSyncTimer);mixSyncTimer=null}
+  mixPlaying=false;mixResumeMain=false;mixReady=false;
+  mixVozBuf=null;mixPistaBuf=null;
+  if(mixProgressTimer){clearInterval(mixProgressTimer);mixProgressTimer=null}
   if(handBack&&mixTrackId!=null&&String(mixTrackId)===String(currentId)){
     if(audio.duration)audio.currentTime=Math.min(pos,audio.duration);
     if(resumeMain)audio.play().catch(()=>{});
@@ -752,16 +744,15 @@ window.openMix=async()=>{
   const a=albumById(t.albumId),p=$("#mixPanel");
   const mainWasPlaying=!audio.paused&&!audio.ended;
   stopMix(false);
+  const openGen=mixOpenGen;
   mixTrackId=t.id;
   p.hidden=false;
   p.onpointerdown=()=>{resumeMixGraph()};
-  /* Grafo creado ya, dentro del toque que abre Mix: iOS deja el
-     contexto corriendo solo si nace/resume con gesto del usuario. */
-  mixEls();ensureMixGraph();resumeMixGraph();
+  ensureMixGraph();resumeMixGraph();
   p.innerHTML=`<div class="mixCol">
    <div class="mixTop">
     <button class="down" onclick="closeMix()" aria-label="Cerrar Mix"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
-    <div><div class="mixTitle">Mix</div><div class="mixSub">Voz y pista por separado · tempo sin cambiar el tono</div></div>
+    <div><div class="mixTitle">Mix</div><div class="mixSub">Voz y pista por separado · tiempo original</div></div>
    </div>
    <div class="mixHead">
     ${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
@@ -773,14 +764,36 @@ window.openMix=async()=>{
   const stemsBase="https://dejota2021.github.io/dejota-musica/audio/stems/";
   const vozUrl=stemsBase+t.id+"-voz.m4a";
   const pistaUrl=stemsBase+t.id+"-pista.m4a";
-  let ready=false;
+  const startAt=audio.currentTime||0;
+  mixPausedPos=startAt;mixDuration=t.durationSecs||0;
+  const fetchStem=async url=>{
+    const r=await fetch(url);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    return r.arrayBuffer();
+  };
+  const decode=(ctx,data)=>new Promise((resolve,reject)=>{
+    const mp=ctx.decodeAudioData(data,resolve,reject);
+    if(mp&&typeof mp.catch==="function")mp.then(resolve,reject);
+  });
+  let vozBuf=null,pistaBuf=null,notSeparated=false;
   try{
-    const r=await fetch(vozUrl,{method:"HEAD"});
-    ready=r.ok;
-  }catch(e){ready=false}
-  if(String(mixTrackId)!==String(t.id)||p.hidden)return;
+    const ctx=ensureMixGraph();
+    if(!ctx)throw new Error("WebAudio no disponible");
+    const[vozData,pistaData]=await Promise.all([fetchStem(vozUrl),fetchStem(pistaUrl)]);
+    [vozBuf,pistaBuf]=await Promise.all([decode(ctx,vozData),decode(ctx,pistaData)]);
+  }catch(e){
+    notSeparated=String(e&&e.message||"").includes("404");
+    if(!notSeparated&&openGen===mixOpenGen&&!p.hidden){
+      const body=$("#mixBody");
+      if(body)body.innerHTML=`<div class="mixEmpty"><b>No se pudieron cargar voz y pista</b>
+       <p>Cierra Mix y vuelve a abrirlo para reintentar. La reproducción
+       normal no se toca.</p></div>`;
+    }
+    if(!notSeparated)return;
+  }
+  if(openGen!==mixOpenGen||String(mixTrackId)!==String(t.id)||p.hidden)return;
   const body=$("#mixBody");
-  if(!ready){
+  if(notSeparated||!vozBuf||!pistaBuf){
     body.innerHTML=`<div class="mixEmpty"><b>Voz y pista aún sin separar</b>
      <p>Toca «Separar voz y pista» en el espacio MUSICA, en Mix,
      cuando quieras separarlas; quedan guardadas para esta canción y
@@ -790,38 +803,12 @@ window.openMix=async()=>{
     paintTempo();
     return;
   }
-  const[voz,pista]=mixEls();
-  ensureMixGraph();
+  mixVozBuf=vozBuf;mixPistaBuf=pistaBuf;
+  mixDuration=Math.min(vozBuf.duration,pistaBuf.duration);
+  mixReady=true;
   mixResumeMain=mainWasPlaying;
-  voz.src=vozUrl;pista.src=pistaUrl;
-  const startAt=audio.currentTime||0;
-  let cued=false;
-  const cueMix=()=>{
-    if(cued||!voz.duration)return;
-    cued=true;
-    const from=mainWasPlaying?(audio.currentTime||0):startAt;
-    const target=Math.min(from,Math.max(0,voz.duration-0.2));
-    voz.currentTime=target;pista.currentTime=target;
-    const dur=$("#mixDur");if(dur)dur.textContent=fmt(voz.duration);
-    if(mainWasPlaying)startMix();
-  };
-  voz.addEventListener("loadedmetadata",function once(){
-    voz.removeEventListener("loadedmetadata",once);
-    cueMix();
-  });
-  if(voz.readyState>=1)cueMix();
-  voz.ontimeupdate=()=>{
-    const bar=$("#mixSeek"),cur=$("#mixCur");
-    if(bar&&document.activeElement!==bar&&voz.duration){
-      bar.value=Math.round(voz.currentTime/voz.duration*1000);paintRange(bar);
-    }
-    if(cur)cur.textContent=fmt(voz.currentTime);
-  };
-  voz.onended=()=>{
-    mixPlaying=false;mixResumeMain=false;paintMixPlay();
-    if(mixKeeper)mixKeeper.pause();
-    voz.currentTime=0;pista.currentTime=0;
-  };
+  const from=mainWasPlaying?(audio.currentTime||0):startAt;
+  mixPausedPos=Math.min(from,Math.max(0,mixDuration-0.2));
   body.innerHTML=`
    <div class="mixCard">
     <div class="mixSlider"><span class="lab">Voz</span>
@@ -836,17 +823,22 @@ window.openMix=async()=>{
      <button data-voz="100" data-pista="0" onclick="mixPreset(100,0)">Solo voz</button>
     </div>
    </div>
-   <div class="mixProg"><span id="mixCur">${fmt(startAt)}</span>
+   <div class="mixProg"><span id="mixCur">${fmt(mixPausedPos)}</span>
     <input type="range" id="mixSeek" min="0" max="1000" value="0" oninput="seekMix(this.value)" aria-label="Progreso de la mezcla">
-    <span id="mixDur">${fmt(t.durationSecs||0)}</span></div>
+    <span id="mixDur">${fmt(mixDuration)}</span></div>
    <div class="mixPlay"><button id="mixPlayBtn" onclick="toggleMix()" aria-label="Reproducir o pausar la mezcla"></button></div>
-   <p class="mixNote">Voz y pista separadas y guardadas para esta canción. Al cerrar Mix, la canción sigue donde iba.</p>
-   <p class="mixNote" id="mixDrift" role="status">Sincronía voz/pista: 0 ms</p>`;
-  applyTempo();applyMixVolumes();paintMixPlay();paintTempo();
-  if(mixSyncTimer)clearInterval(mixSyncTimer);
-  mixSyncTimer=setInterval(mixSyncTick,100);
+   <p class="mixNote">Voz y pista separadas y guardadas para esta canción, a tiempo original. Al cerrar Mix, la canción sigue donde iba.</p>`;
+  applyMixVolumes();paintMixPlay();paintTempo();paintMixProgress();
+  if(mixProgressTimer)clearInterval(mixProgressTimer);
+  mixProgressTimer=setInterval(()=>{
+    if(!mixPlaying)return;
+    if(!audio.paused){ /* la principal arranco: Mix se pausa, nada doble */
+      mixResumeMain=false;pauseMix();return;
+    }
+    paintMixProgress();
+  },200);
+  if(mainWasPlaying)startMix();
 };
-
 applyTempo();
 
 /* Drive manda CORP same-site: sin CORS el <audio> cross-site queda bloqueado
