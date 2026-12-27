@@ -92,7 +92,6 @@ CSS_COMMON = r"""
 .mixPlay{display:grid;place-items:center;margin-top:14px}
 .mixPlay button{width:64px;height:64px;min-height:64px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:0;cursor:pointer}
 .mixPlay svg{width:30px;height:30px;fill:currentColor}
-.mixNote{margin-top:16px;text-align:center;font-size:12px;color:var(--dim)}
 .mixEmpty{margin-top:22px;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:26px 20px;text-align:center}
 .mixEmpty p{color:var(--dim);font-size:14px;margin-top:6px}
 /* tempo-mix:css:fin */
@@ -467,21 +466,14 @@ window.openMix=async()=>{
     notSeparated=String(e&&e.message||"").includes("404");
     if(!notSeparated&&openGen===mixOpenGen&&!p.hidden){
       const body=q$("#mixBody");
-      if(body)body.innerHTML=`<div class="mixEmpty"><b>No se pudieron cargar voz y pista</b>
-       <p>Cierra Mix y vuelve a abrirlo para reintentar. La reproducción
-       normal no se toca.</p></div>`;
+      if(body)body.innerHTML=`<div class="mixEmpty"><b>No se pudieron cargar voz y pista</b></div>`;
     }
     if(!notSeparated)return;
   }
   if(openGen!==mixOpenGen||String(mixTrackId)!==String(t.id)||p.hidden)return;
   const body=q$("#mixBody");
   if(notSeparated||!vozBuf||!pistaBuf){
-    body.innerHTML=`<div class="mixEmpty"><b>Voz y pista aún sin separar</b>
-     <p>Toca «Separar voz y pista» en el espacio MUSICA, en Mix,
-     cuando quieras separarlas; quedan guardadas para esta canción y
-     entran aquí al instante. Nada se separa solo. La reproducción
-     normal no se toca.</p></div>
-     </div>`;
+    body.innerHTML=`<div class="mixEmpty"><b>Voz y pista aún sin separar</b></div>`;
     paintTempo();
     return;
   }
@@ -509,7 +501,7 @@ window.openMix=async()=>{
     <input type="range" id="mixSeek" min="0" max="1000" value="0" oninput="seekMix(this.value)" aria-label="Progreso de la mezcla">
     <span id="mixDur">${fmt(mixDuration)}</span></div>
    <div class="mixPlay"><button id="mixPlayBtn" onclick="toggleMix()" aria-label="Reproducir o pausar la mezcla"></button></div>
-   <p class="mixNote">Voz y pista separadas y guardadas para esta canción, a tiempo original. Al cerrar Mix, la canción sigue donde iba.</p>`;
+   `;
   applyMixVolumes();paintMixPlay();paintTempo();paintMixProgress();
   if(mixProgressTimer)clearInterval(mixProgressTimer);
   mixProgressTimer=setInterval(()=>{
@@ -526,7 +518,7 @@ applyTempo();
 
 TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
-    <span class="tLab">Tempo</span><span class="tNote">sin cambiar el tono</span>
+    <span class="tLab">Tempo</span>
     <input type="range" id="tempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
     <button class="tempoChip" data-delta="-10" onclick="tempoDelta(-10)" aria-label="Tempo 10 BPM menos que el original">-10</button>
     <button class="tempoChip" data-delta="10" onclick="tempoDelta(10)" aria-label="Tempo 10 BPM mas que el original">+10</button>
