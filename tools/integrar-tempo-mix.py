@@ -30,6 +30,10 @@ Reglas que no cambian (27 dic 2026):
 - Mix voz/pista bloqueado a tiempo original 1.00x, sin rueda de
   tempo. Stems en UN solo AudioContext: buffers programados con
   el mismo instante y el mismo offset (un solo reloj, deriva 0).
+- Pestaña/botón «Bpm» al lado de Mix (27 dic 2026, Dejota): el
+  tempo vive ahí; la página del reproductor ya no lleva bloque de
+  tempo y en la letra tocar la foto del álbum lleva directo a los
+  controles Reproductor/Mix/Bpm. Sin visualizador de cola.
 - Separación 100% manual, canción por canción, desde el espacio
   MUSICA; aquí nunca se separa nada solo.
 - Stems y audio SIEMPRE desde GitHub Pages / R2, nunca Vercel
@@ -50,13 +54,17 @@ CSS_COMMON = r"""
 /* tempo-mix:css:inicio */
 /* Tempo sin cambio de pitch + Mix (integrado en toda la web, 27 dic 2026) */
 .wrap{padding-bottom:228px}
-.tempoRow{display:flex;align-items:center;gap:8px;padding:4px 10px 2px;font-size:12px;color:var(--dim)}
-.tempoRow .tLab{font-weight:800;color:var(--text);flex:none}
-.tempoRow .tNote{flex:none;font-size:11px}
-@media(max-width:560px){.tempoRow .tNote{display:none}}
-.tempoRow input[type=range]{min-width:0}
-.tempoRow input[type=range]::-webkit-slider-thumb{width:16px;height:16px}
-.tempoRow input[type=range]::-moz-range-thumb{width:16px;height:16px}
+.tempoRow{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:4px 10px 2px}
+.tempoBig{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.tempoBig.on{color:var(--accent)}
+.tempoCard input[type=range]{width:100%}
+.tempoCard input[type=range]::-webkit-slider-thumb{width:18px;height:18px}
+.tempoCard input[type=range]::-moz-range-thumb{width:18px;height:18px}
+.tempoScale{display:flex;justify-content:space-between;font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:4px}
+.tempoChips{display:flex;flex-wrap:wrap;gap:6px}
+.tempoChips .tempoChip{min-height:36px;padding:6px 14px;font-size:13px}
+.lyCoverBtn{flex:none;padding:0;border:0;background:none;cursor:pointer;border-radius:12px;font-family:inherit}
+.lyCoverBtn img,.lyCoverBtn .ph{display:block}
 .tempoChip{flex:none;min-height:28px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums;background:none;font-family:inherit;cursor:pointer}
 .tempoChip.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .tempoVal{flex:none;min-height:28px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;background:none;border:0;font-family:inherit;cursor:pointer}
@@ -194,6 +202,16 @@ function paintTempo(){
     const bpm=s.original==null?null:clampBpm(s.original+Number(el.dataset.delta||0));
     el.classList.toggle("on",bpm!=null&&s.target===bpm);
   });
+  document.querySelectorAll(".tempoBig").forEach(el=>{
+    el.textContent=s.original!=null&&s.target!=null
+      ?"Original "+s.original+" \u2192 Ahora "+s.target+" BPM":"Analizando BPM\u2026";
+    el.classList.toggle("on",s.target!=null&&s.target!==s.original);
+  });
+  document.querySelectorAll(".tempoScaleOrig").forEach(el=>{
+    el.textContent=s.original!=null?"original "+s.original+" BPM":"";
+  });
+  const tpb=q$("#tempoPlayBtn");
+  if(tpb)tpb.innerHTML=`<svg viewBox="0 0 24 24">${audio.paused?'<path d="M8 5v14l11-7z"/>':'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'}</svg>`;
 }
 window.setTempoBpm=v=>{
   const s=syncTempoTrack();
@@ -208,6 +226,67 @@ window.tempoDelta=d=>{
 };
 window.tempoOriginal=()=>{const s=syncTempoTrack();if(s.original!=null)setTempoBpm(s.original)};
 audio.addEventListener("loadedmetadata",()=>{applyTempo();paintTempo()});
+
+/* Panel Bpm (27 dic 2026, Dejota: «al lado de pestaña mix agregar
+   tempo y colocar ahi el tempo, eliminar de esta pagina», «la
+   pestaña se llamara Bpm»): el tempo vive en Bpm, al lado de Mix;
+   la pagina del reproductor queda sin bloque de tempo. */
+let tempoPanelTimer=null;
+function paintTempoProgress(){
+  const bar=q$("#tempoSeek"),cur=q$("#tempoCur"),dur=q$("#tempoDur");
+  const d=audio.duration||0;
+  if(bar&&document.activeElement!==bar){bar.value=d?Math.round(audio.currentTime/d*1000):0;tmPaintRange(bar)}
+  if(cur)cur.textContent=fmt(audio.currentTime);
+  if(dur)dur.textContent=fmt(d);
+}
+function renderTempoPanel(){
+  const t=tmTrack(),p=q$("#tempoPanel");
+  if(!p)return;
+  const cover=t?tmCover(t):"";
+  p.innerHTML=`<div class="mixCol">
+   <div class="mixTop">
+    <button class="down" onclick="closeTempo()" aria-label="Cerrar Bpm"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
+    <div><div class="mixTitle">Bpm</div></div>
+   </div>
+   ${t?`<div class="mixHead">
+    ${cover?`<img src="${cover}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph">${esc((t.title||"?")[0])}</div>`}
+    <div style="min-width:0"><div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}${vbadge(t)}</div>
+    <div class="mixSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(tmArtist(t))}</div></div>
+   </div>
+   <div class="mixCard tempoCard">
+    <div class="tempoBig" aria-live="polite">BPM</div>
+    <div>
+     <input type="range" id="tempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
+     <div class="tempoScale"><span>40 BPM</span><span class="tempoScaleOrig"></span><span>180 BPM</span></div>
+    </div>
+    <div class="tempoChips">
+     <button class="tempoChip" data-delta="-10" onclick="tempoDelta(-10)" aria-label="Tempo 10 BPM menos que el original">-10 BPM</button>
+     <button class="tempoChip" data-delta="-5" onclick="tempoDelta(-5)" aria-label="Tempo 5 BPM menos que el original">-5 BPM</button>
+     <button class="tempoChip" data-delta="0" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">Original</button>
+     <button class="tempoChip" data-delta="5" onclick="tempoDelta(5)" aria-label="Tempo 5 BPM mas que el original">+5 BPM</button>
+     <button class="tempoChip" data-delta="10" onclick="tempoDelta(10)" aria-label="Tempo 10 BPM mas que el original">+10 BPM</button>
+    </div>
+   </div>
+   <div class="mixProg"><span id="tempoCur">${fmt(audio.currentTime)}</span>
+    <input type="range" id="tempoSeek" min="0" max="1000" value="0" oninput="tempoSeekTo(this.value)" aria-label="Progreso">
+    <span id="tempoDur">${fmt(audio.duration||t.durationSecs||0)}</span></div>
+   <div class="mixPlay"><button id="tempoPlayBtn" onclick="togglePlay()" aria-label="Reproducir o pausar"></button></div>`
+   :`<div class="mixEmpty"><b>Elige una canción primero</b></div>`}
+  </div>`;
+  paintTempo();paintTempoProgress();
+}
+window.openTempo=()=>{
+  if(!tmTrack()){toast("Elige una canción primero");return}
+  const p=q$("#tempoPanel");if(!p)return;
+  p.hidden=false;renderTempoPanel();
+  if(tempoPanelTimer)clearInterval(tempoPanelTimer);
+  tempoPanelTimer=setInterval(paintTempoProgress,250);
+};
+window.closeTempo=()=>{
+  const p=q$("#tempoPanel");if(p)p.hidden=true;
+  if(tempoPanelTimer){clearInterval(tempoPanelTimer);tempoPanelTimer=null}
+};
+window.tempoSeekTo=v=>{if(audio.duration)audio.currentTime=v/1000*audio.duration;paintTempoProgress()};
 
 /* ---------- Mix: voz y pista separadas, un solo reloj ----------
    Separacion 100% MANUAL, cancion por cancion (Dejota, 27 dic 2026:
@@ -417,6 +496,8 @@ window.tmOnPlay=t=>{
     const p=q$("#mixPanel");if(p)p.hidden=true;
   }
   syncTempoTrack();applyTempo();paintTempo();
+  const tp=q$("#tempoPanel");
+  if(tp&&!tp.hidden)renderTempoPanel();
 };
 window.openMix=async()=>{
   const t=tmTrack();
@@ -518,12 +599,8 @@ applyTempo();
 
 TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
-    <span class="tLab">Tempo</span>
-    <input type="range" id="tempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
-    <button class="tempoChip" data-delta="-10" onclick="tempoDelta(-10)" aria-label="Tempo 10 BPM menos que el original">-10</button>
-    <button class="tempoChip" data-delta="10" onclick="tempoDelta(10)" aria-label="Tempo 10 BPM mas que el original">+10</button>
-    <button class="tempoVal" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">BPM</button>
     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
+    <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
    </div>
 <!-- tempo-mix:row:fin -->"""
 
@@ -533,11 +610,13 @@ LY_TEMPO_ROW = """<!-- tempo-mix:lyrow:inicio -->
      <input type="range" id="lyTempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
      <button class="tempoVal" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">BPM</button>
      <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
+     <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
     </div>
 <!-- tempo-mix:lyrow:fin -->"""
 
 MIX_PANEL = """<!-- tempo-mix:panel:inicio -->
 <div class="mixPanel" id="mixPanel" hidden></div>
+<div class="mixPanel" id="tempoPanel" hidden></div>
 <!-- tempo-mix:panel:fin -->"""
 
 
@@ -579,7 +658,7 @@ def integrate_internal(path: Path) -> None:
     # Hook al sonar canción nueva
     s = edit_once(s, "  audio.play().catch(()=>{});\n  if(view.name===",
                   "  tmOnPlay(t);audio.play().catch(()=>{});\n  if(view.name===", path)
-    # Fila de tempo + Mix en el reproductor flotante
+    # Botones Mix y Bpm en el reproductor flotante (sin bloque de tempo)
     s = upsert(s, "<!-- tempo-mix:row:inicio -->", "<!-- tempo-mix:row:fin -->",
                TEMPO_ROW,
                "   </div></div>`;\n  paintRange($(\"#seek\"));syncLyPlay();",
@@ -595,6 +674,13 @@ def integrate_internal(path: Path) -> None:
                "    </div>" + LY_TEMPO_ROW + "</div></div>`;\n"
                "  paintRange($(\"#lySeek\"),true);paintTempo();syncLyPlay();syncLyric(true)}",
                path)
+    # Tocar la foto del álbum en la letra lleva directo a los
+    # controles Reproductor/Mix/Bpm (27 dic 2026, Dejota).
+    s = edit_once(
+        s,
+        '   <div class="lyricsHead">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML=\'<div class=ph>♪</div>\'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}',
+        '   <div class="lyricsHead"><button class="lyCoverBtn" onclick="closeLyrics()" aria-label="Ir a los controles del reproductor">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML=\'<div class=ph>♪</div>\'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}</button>',
+        path)
     s = edit_once(s, 'paintRange($("#lySeek"),true);syncLyPlay();syncLyric(true)}',
                   'paintRange($("#lySeek"),true);paintTempo();syncLyPlay();syncLyric(true)}',
                   path)
