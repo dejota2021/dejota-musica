@@ -77,7 +77,7 @@ CSS = """
 .knob .tick.center{background:var(--accent)}
 .knob .tick.active{background:var(--text)}
 .knob .face{position:absolute;left:50%;top:50%;width:118px;height:118px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 38% 32%,rgba(255,255,255,.10),rgba(0,0,0,.28) 70%);border:1px solid rgba(255,255,255,.07)}
-.knob .needle{position:absolute;left:50%;top:50%;width:5px;height:30px;border-radius:999px;background:var(--accent);box-shadow:0 0 10px rgba(225,6,0,.65)}
+.knob .needle{position:absolute;left:50%;top:50%;width:5px;height:22px;border-radius:999px;background:var(--accent);box-shadow:0 0 10px rgba(225,6,0,.65)}
 .knob .readout{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .knob .readout .v{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .knob .readout .v.on{color:var(--accent)}
@@ -310,7 +310,7 @@ function paintKnob(){
   if(!knob)return;
   const angle=-135+(tempo-0.5)*270;
   const needle=knob.querySelector(".needle");
-  if(needle)needle.style.transform=`translate(-50%,-50%) rotate(${angle}deg) translateY(-44px)`;
+  if(needle)needle.style.transform=`translate(-50%,-50%) rotate(${angle}deg) translateY(-52px)`;
   knob.querySelectorAll(".tick").forEach((tick,i)=>{
     const tickAngle=-135+i*27;
     tick.classList.toggle("active",
