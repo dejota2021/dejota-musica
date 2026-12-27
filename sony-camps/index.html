@@ -267,9 +267,22 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 .notesBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
 .notesBtn.has{color:var(--text)}
 .notesBtn .pend{color:var(--accent)}
-.notesModal{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center}
-.notesSheet{background:var(--surface);width:min(448px,100%);max-height:92dvh;overflow-y:auto;border:1px solid var(--border);border-bottom:0;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
-@media(min-width:640px){.notesModal{align-items:center;padding:20px}.notesSheet{border-radius:24px;border-bottom:1px solid var(--border);padding-bottom:16px}}
+.notesModal{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px}
+.notesSheet{background:var(--surface);width:min(448px,100%);max-height:92dvh;overflow-y:auto;border:1px solid var(--border);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:12px}
+/* Color de prioridad del track (27 dic 2026): rojo alta, azul media,
+   verde listo. Sin texto en la lista: tinte, barra y punto. */
+.track.prio-rojo{background:rgba(225,6,0,.08);box-shadow:inset 3px 0 0 #e10600}
+.track.prio-azul{background:rgba(47,123,255,.08);box-shadow:inset 3px 0 0 #2f7bff}
+.track.prio-verde{background:rgba(46,204,113,.08);box-shadow:inset 3px 0 0 #2ecc71}
+.prioDot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:1px}
+.prioDot.rojo{background:#e10600}.prioDot.azul{background:#2f7bff}.prioDot.verde{background:#2ecc71}
+.prioRow{display:flex;align-items:center;gap:12px}
+.prioBtn{width:40px;height:40px;min-height:40px;border-radius:50%;flex:none;opacity:.7;position:relative;overflow:hidden;border:0;cursor:pointer}
+.prioBtn:hover{opacity:1}
+.prioBtn.on{opacity:1;box-shadow:0 0 0 2px var(--surface),0 0 0 4px #fff}
+.prioBtn.rojo{background:#e10600}.prioBtn.azul{background:#2f7bff}.prioBtn.verde{background:#2ecc71}
+.prioBtn.none{border:1px solid var(--dim);background:transparent}
+.prioBtn.none::after{content:"";position:absolute;left:50%;top:50%;width:48px;height:2px;background:var(--dim);transform:translate(-50%,-50%) rotate(45deg)}
 .notesHead{display:flex;align-items:baseline;gap:8px}
 .notesHead h2{flex:1;min-width:0;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .notesProg{color:var(--dim);font-size:12px;font-weight:600;flex:none}
@@ -422,7 +435,7 @@ let visitor="";
 // PIN con el que se entró (solo en memoria, nunca guardado): autoriza
 // leer y dejar anotaciones con check en cada canción (/api/notas).
 let visitorPin="";
-let notas=[];
+let notas=[],colores=[];
 // Ingreso siempre (23 dic 2026): cada carga y cada refresco pide nombre y
 // PIN; no se recuerda sesión. Se limpian las claves viejas recordadas.
 try{localStorage.removeItem("mood2027_name");localStorage.removeItem("mood2027_pin")}catch(e){}
@@ -503,11 +516,22 @@ const durCache={};
 function esc(s){return String(s||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 // Distintivo de versión como en el espacio: original (1) sin nada.
 function vbadge(t){const v=Math.round(Number(t&&t.version)||1);return v>=2?`<span class="vbadge">Versión ${v}</span>`:""}
-function titleHtml(t){return esc(t.title)+vbadge(t)}
+function titleHtml(t){const prio=t.id?colorDe(t.id):null;
+  return esc(t.title)+`<span class="prioDot${prio?" "+prio:""}" aria-hidden="true" style="display:${prio?"":"none"}"></span>`+vbadge(t)}
 /* Anotaciones con cuadritos de check por canción (23 dic 2026): lista
    por track con autor (el nombre con el que se entró); se sincroniza
    con el espacio interno vía /api/notas + notas.json. */
 const notasDe=id=>notas.filter(n=>String(n.trackId)===String(id));
+const colorDe=id=>{const c=colores.find(c=>String(c.trackId)===String(id));return c?c.color:null};
+function paintAllColors(){
+  document.querySelectorAll("[data-track-id]").forEach(row=>{
+    const prio=colorDe(row.dataset.trackId);
+    row.classList.remove("prio-rojo","prio-azul","prio-verde");
+    if(prio)row.classList.add("prio-"+prio);
+    const dot=row.querySelector(".prioDot");
+    if(dot){dot.className="prioDot"+(prio?" "+prio:"");dot.style.display=prio?"":"none"}
+  });
+}
 function paintNotesBtn(btn,id){
   const ns=notasDe(id),pend=ns.filter(n=>!n.done).length;
   btn.classList.toggle("has",ns.length>0);
@@ -525,8 +549,10 @@ async function loadNotas(){
     if(!r.ok)return;
     const j=await r.json();
     const next=Array.isArray(j.notes)?j.notes:[];
-    if(JSON.stringify(next)!==JSON.stringify(notas)){
-      notas=next;paintAllNotesBtns();
+    const nextColors=Array.isArray(j.colors)?j.colors:[];
+    if(JSON.stringify(next)!==JSON.stringify(notas)||
+       JSON.stringify(nextColors)!==JSON.stringify(colores)){
+      notas=next;colores=nextColors;paintAllNotesBtns();paintAllColors();
       if(notesTrackId)renderNotesSheet();
     }
   }catch(e){}
@@ -549,6 +575,11 @@ function renderNotesSheet(){
    <div class="notesSheet" role="dialog" aria-modal="true" aria-label="Anotaciones de ${esc(t.title)}">
    <div class="notesHead"><h2>Anotaciones · ${esc(t.title)}</h2>
     ${ns.length?`<span class="notesProg">${done} de ${ns.length} listas</span>`:""}</div>
+   <div class="prioRow" role="radiogroup" aria-label="Color de prioridad">
+    ${[["rojo","Prioridad alta"],["azul","Prioridad media"],["verde","Listo"]].map(([c,lab])=>
+      `<button class="prioBtn ${c}${colorDe(notesTrackId)===c?" on":""}" role="radio" aria-checked="${colorDe(notesTrackId)===c}" aria-label="${lab}" title="${lab}" onclick="setTrackColor('${c}')"></button>`).join("")}
+    <button class="prioBtn none${!colorDe(notesTrackId)?" on":""}" role="radio" aria-checked="${!colorDe(notesTrackId)}" aria-label="Sin color" title="Sin color" onclick="setTrackColor('')"></button>
+   </div>
    <div>${ns.length?ns.map(n=>`<div class="noteRow${n.done?" done":""}">
      <button class="noteCheck" onclick="toggleNote('${n.id}')" role="checkbox" aria-checked="${n.done?"true":"false"}" aria-label="${n.done?"Desmarcar":"Marcar"}: ${esc(n.text)}">${n.done?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>':""}</button>
      <div class="noteBody"><div class="noteText">${esc(n.text)}</div>
@@ -567,7 +598,8 @@ async function notaOp(body){
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
   notas=Array.isArray(j.notes)?j.notes:notas;
-  paintAllNotesBtns();renderNotesSheet();
+  if(Array.isArray(j.colors))colores=j.colors;
+  paintAllNotesBtns();paintAllColors();renderNotesSheet();
 }
 function addNote(e){
   e.preventDefault();
@@ -584,6 +616,13 @@ function toggleNote(id){
   notaOp({op:"toggle",id,done:n.done})
     .catch(()=>{toast("No se pudo guardar");loadNotas()});
 }
+function setTrackColor(color){
+  colores=colores.filter(c=>String(c.trackId)!==String(notesTrackId));
+  if(color)colores.push({trackId:notesTrackId,color});
+  paintAllColors();renderNotesSheet();
+  notaOp({op:"color",trackId:notesTrackId,color})
+    .catch(()=>{toast("No se pudo guardar el color");loadNotas()});
+}
 function deleteNote(id){
   notas=notas.filter(x=>x.id!==id);paintAllNotesBtns();renderNotesSheet();
   notaOp({op:"delete",id})
@@ -592,6 +631,7 @@ function deleteNote(id){
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&notesTrackId)closeNotes()});
 function trackRow(t,i,n){
   const b=document.createElement("div");b.className="track"+(i===idx?" playing":"");b.id="track"+i;
+  if(t.id){b.dataset.trackId=String(t.id);const prio=colorDe(t.id);if(prio)b.classList.add("prio-"+prio)}
   const main=document.createElement("button");main.className="trackMain";
   main.innerHTML=`<span class="n">${n}</span><span class="t">${titleHtml(t)}<span class="a">${esc(t.artist)}</span></span><span class="d" id="dur${i}">${t.durationSecs?fmt(t.durationSecs):"—"}</span>`;
   // Tocar una canción la reproduce y abre sola la vista de letra (si lista).

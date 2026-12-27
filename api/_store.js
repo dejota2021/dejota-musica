@@ -331,9 +331,15 @@ async function readRawBuffer(path) {
               (Number(n.updatedAt || 0) === Number(prev.updatedAt || 0) && n.deleted && !prev.deleted))
             byId.set(String(n.id), n);
         }
+        const byTrack = new Map();
+        for (const c of [...(a.colors || []), ...(b.colors || [])]) {
+          const prev = byTrack.get(String(c.trackId));
+          if (!prev || Number(c.updatedAt || 0) > Number(prev.updatedAt || 0))
+            byTrack.set(String(c.trackId), c);
+        }
         return Buffer.from(JSON.stringify({ version: 1,
           updatedAt: Math.max(Number(a.updatedAt || 0), Number(b.updatedAt || 0)),
-          notes: [...byId.values()] }), "utf8");
+          notes: [...byId.values()], colors: [...byTrack.values()] }), "utf8");
       } catch (e) {}
     }
     const score = b => {

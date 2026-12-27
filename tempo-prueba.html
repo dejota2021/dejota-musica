@@ -128,6 +128,22 @@ input:focus,textarea:focus{border-color:var(--accent)}
 .notesBtn:hover{background:var(--surface-2);color:var(--text)}
 .notesBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
 .notesBtn.has{color:var(--text)}
+/* Color de prioridad del track (27 dic 2026): rojo alta, azul media,
+   verde listo. Sin texto en la lista: tinte, barra y punto. */
+.track.prio-rojo{background:rgba(225,6,0,.08);box-shadow:inset 3px 0 0 #e10600}
+.track.prio-azul{background:rgba(47,123,255,.08);box-shadow:inset 3px 0 0 #2f7bff}
+.track.prio-verde{background:rgba(46,204,113,.08);box-shadow:inset 3px 0 0 #2ecc71}
+.prioDot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:1px}
+.prioDot.rojo{background:#e10600}.prioDot.azul{background:#2f7bff}.prioDot.verde{background:#2ecc71}
+.prioRow{display:flex;align-items:center;gap:12px}
+.prioBtn{width:40px;height:40px;min-height:40px;border-radius:50%;flex:none;opacity:.7;position:relative;overflow:hidden}
+.prioBtn:hover{opacity:1}
+.prioBtn.on{opacity:1;box-shadow:0 0 0 2px var(--surface),0 0 0 4px #fff}
+.prioBtn.rojo{background:#e10600}.prioBtn.azul{background:#2f7bff}.prioBtn.verde{background:#2ecc71}
+.prioBtn.none{border:1px solid var(--dim);background:transparent}
+.prioBtn.none::after{content:"";position:absolute;left:50%;top:50%;width:48px;height:2px;background:var(--dim);transform:translate(-50%,-50%) rotate(45deg)}
+.modal.center{align-items:center;padding:20px}
+.sheet.notes{border-radius:24px;border-bottom:1px solid var(--border);padding-bottom:16px}
 .notesBtn .pend{color:var(--accent)}
 .notesHead{display:flex;align-items:baseline;gap:8px}
 .notesHead h2{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -431,7 +447,7 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 "use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=s=>{s=Math.max(0,Math.round(s||0));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
-let PIN="", lib=null, lyrics={tracks:[]}, notas=[], view={name:"home"}, queue=[], qIndex=-1, currentId=null, queueSource=null;
+let PIN="", lib=null, lyrics={tracks:[]}, notas=[], colores=[], view={name:"home"}, queue=[], qIndex=-1, currentId=null, queueSource=null;
 /* Pestañas de listas en un álbum (25 dic 2026, Dejota): se muestran y
    ocultan tocando el encabezado, suenen o no; pueden estar abiertas
    varias a la vez. Al darle play a una, esa se abre sin cerrar las demás.
@@ -489,7 +505,13 @@ function applyTempoTo(el){
   el.defaultPlaybackRate=rate;
   if(el.playbackRate!==rate)el.playbackRate=rate;
 }
-function applyTempo(){applyTempoTo(audio);applyTempoTo(mixVoz);applyTempoTo(mixPista)}
+function applyTempo(){applyTempoTo(audio);applyTempoTo(mixVoz);
+  /* La pista la ajusta el vigilante de sincronia (micro-velocidad)
+     en el mismo instante; su defaultPlaybackRate si es el tempo. */
+  if(mixPista){try{mixPista.preservesPitch=true}catch(e){}
+    try{mixPista.webkitPreservesPitch=true}catch(e){}
+    mixPista.defaultPlaybackRate=tempoRate()}
+  if(typeof mixSyncTick==="function")mixSyncTick()}
 function paintTempo(){
   const s=syncTempoTrack();
   const target=s.target==null?BPM_MIN:s.target;
@@ -546,9 +568,64 @@ audio.addEventListener("loadedmetadata",()=>{applyTempo();paintTempo()});
 let mixVoz=null,mixPista=null,mixPlaying=false,mixSyncTimer=null,mixTrackId=null;
 let vozVol=100,pistaVol=100;
 let mixCtx=null,vozGain=null,pistaGain=null,mixKeeper=null,mixResumeMain=false;
+let mixStalled=null,mixHardResyncAt=0,mixShownDrift=0;
+/* Reloj comun de la mezcla (27 dic 2026, Dejota: "el cambio de tempo
+   de voz y pista separado crea conflicto, se desincronizan"): la voz
+   manda y la pista la sigue con micro-velocidad (+-8% maximo, pitch
+   conservado, sin cortes) revisada cada 100 ms. Corregir buscando
+   (currentTime) hacia que la pista se trabara recargando y derivara
+   mas. Solo con deriva >350 ms se pausa, se iguala y se reanuda
+   juntos; si un stem se queda cargando, el otro se pausa. */
+function mixSyncTick(){
+  if(!mixVoz||!mixPista)return;
+  const tempo=tempoRate();
+  if(!mixPlaying||mixStalled){
+    if(mixPista.playbackRate!==tempo)mixPista.playbackRate=tempo;
+    return;
+  }
+  if(!audio.paused){ /* la principal arranco: Mix se pausa, nada doble */
+    mixVoz.pause();mixPista.pause();
+    if(mixKeeper)mixKeeper.pause();
+    mixPlaying=false;mixResumeMain=false;paintMixPlay();return;
+  }
+  const drift=mixVoz.currentTime-mixPista.currentTime;
+  const driftMs=Math.round(drift*1000);
+  if(Math.abs(driftMs-mixShownDrift)>=3){
+    mixShownDrift=driftMs;
+    const el=$("#mixDrift");
+    if(el)el.textContent="Sincronía voz/pista: "+(driftMs>0?"+":"")+driftMs+" ms";
+  }
+  if(Math.abs(drift)>0.35&&Date.now()-mixHardResyncAt>2000){
+    mixHardResyncAt=Date.now();
+    mixVoz.pause();mixPista.pause();
+    mixPista.currentTime=mixVoz.currentTime;
+    mixPista.playbackRate=tempo;
+    Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
+    return;
+  }
+  const factor=Math.abs(drift)<0.008?0:Math.max(-0.08,Math.min(0.08,drift*2));
+  const rate=tempo*(1+factor);
+  if(Math.abs(mixPista.playbackRate-rate)>0.001)mixPista.playbackRate=rate;
+}
+function mixWaiting(el){
+  if(!mixPlaying||mixStalled)return;
+  mixStalled=el;
+  (el===mixVoz?mixPista:mixVoz).pause();
+}
+function mixCanPlay(el){
+  if(mixStalled!==el||!mixPlaying)return;
+  mixStalled=null;
+  mixPista.currentTime=mixVoz.currentTime;
+  mixPista.playbackRate=tempoRate();
+  Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
+}
 function mixEls(){
-  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","");mixVoz.crossOrigin="anonymous"}
-  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","");mixPista.crossOrigin="anonymous"}
+  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","");mixVoz.crossOrigin="anonymous";
+    mixVoz.addEventListener("waiting",()=>mixWaiting(mixVoz));
+    mixVoz.addEventListener("canplay",()=>mixCanPlay(mixVoz))}
+  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","");mixPista.crossOrigin="anonymous";
+    mixPista.addEventListener("waiting",()=>mixWaiting(mixPista));
+    mixPista.addEventListener("canplay",()=>mixCanPlay(mixPista))}
   return[mixVoz,mixPista];
 }
 function ensureMixGraph(){
@@ -649,6 +726,7 @@ window.seekMix=v=>{
   if(!mixVoz||!mixPista||!mixVoz.duration)return;
   const t=v/1000*mixVoz.duration;
   mixVoz.currentTime=t;mixPista.currentTime=t;
+  mixSyncTick();
 };
 function stopMix(handBack){
   const resumeMain=mixPlaying||mixResumeMain;
@@ -772,20 +850,12 @@ window.openMix=async()=>{
     <input type="range" id="mixSeek" min="0" max="1000" value="0" oninput="seekMix(this.value)" aria-label="Progreso de la mezcla">
     <span id="mixDur">${fmt(t.durationSecs||0)}</span></div>
    <div class="mixPlay"><button id="mixPlayBtn" onclick="toggleMix()" aria-label="Reproducir o pausar la mezcla"></button></div>
-   <p class="mixNote">Voz y pista separadas y guardadas para esta canción. Al cerrar Mix, la canción sigue donde iba.</p>`;
+   <p class="mixNote">Voz y pista separadas y guardadas para esta canción. Al cerrar Mix, la canción sigue donde iba.</p>
+   <p class="mixNote" id="mixDrift" role="status">Sincronía voz/pista: 0 ms</p>`;
   buildKnob();
   applyTempo();applyMixVolumes();paintMixPlay();paintTempo();
   if(mixSyncTimer)clearInterval(mixSyncTimer);
-  mixSyncTimer=setInterval(()=>{
-    if(!mixPlaying||!mixVoz||!mixPista)return;
-    if(!audio.paused){ /* la principal arrancó: Mix se pausa, nada doble */
-      mixVoz.pause();mixPista.pause();
-      if(mixKeeper)mixKeeper.pause();
-      mixPlaying=false;mixResumeMain=false;paintMixPlay();return;
-    }
-    if(Math.abs(mixVoz.currentTime-mixPista.currentTime)>0.08)
-      mixPista.currentTime=mixVoz.currentTime;
-  },500);
+  mixSyncTimer=setInterval(mixSyncTick,100);
 };
 
 /* Ruedita de tempo en BPM: dial circular con inercia, rango duro
@@ -942,7 +1012,7 @@ let apiFromCache=false;
 async function api(path,opts){opts=opts||{};if(!opts.method||opts.method==="GET")opts.cache="no-store";opts.headers=Object.assign({"x-pin":PIN},opts.headers||{});
   const r=await fetch(path,opts);apiFromCache=r.headers.get("x-from-cache")==="1";
   if(!r.ok) throw new Error("HTTP "+r.status); return r.json()}
-async function loadAll(){const d=await api("/api/espacio");lib=d.library;lyrics=d.lyrics||{tracks:[]};aplicarLetrasPendientes();notas=d.notas||[];
+async function loadAll(){const d=await api("/api/espacio");lib=d.library;lyrics=d.lyrics||{tracks:[]};aplicarLetrasPendientes();notas=d.notas||[];colores=d.colores||[];
   if(window.OfflineMusic)OfflineMusic.prune(lib.tracks);render()}
 let saveTimer=null;
 function save(){clearTimeout(saveTimer);setSync("Sincronizando…");
@@ -972,8 +1042,9 @@ $("#gateForm").addEventListener("submit",async e=>{e.preventDefault();PIN=$("#co
 async function poll(){if(document.hidden||!lib)return;
   try{const d=await api("/api/espacio");
     const sig=x=>JSON.stringify(x||null);
-    const cambio=sig(d.library)!==sig(lib)||sig(d.lyrics)!==sig(lyrics)||sig(d.notas)!==sig(notas);
-    if(cambio){lib=d.library;lyrics=d.lyrics||lyrics;notas=d.notas||[];render();renderPlayer()}}catch(e){}}
+    const cambio=sig(d.library)!==sig(lib)||sig(d.lyrics)!==sig(lyrics)||sig(d.notas)!==sig(notas)||sig(d.colores)!==sig(colores);
+    if(cambio){lib=d.library;lyrics=d.lyrics||lyrics;notas=d.notas||[];colores=d.colores||[];render();renderPlayer();
+      if(notesTrackId&&$("#modalRoot .sheet.notes"))renderNotesSheet()}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 window.addEventListener("focus",poll);window.addEventListener("online",poll);
 document.addEventListener("musica-data",()=>poll());
@@ -1026,6 +1097,7 @@ window.openAlbum=id=>{const cur=trackById(currentId);
 /* Anotaciones con check por canción: el botón de cada fila abre su lista;
    el conteo muestra pendientes/total cuando hay anotaciones. */
 const notasDe=id=>notas.filter(n=>String(n.trackId)===String(id));
+const colorDe=id=>{const c=colores.find(c=>String(c.trackId)===String(id));return c?c.color:null};
 function notesBtnHtml(t){
   const ns=notasDe(t.id), pend=ns.filter(n=>!n.done).length;
   return `<button class="notesBtn${ns.length?" has":""}" onclick="openNotes('${t.id}')" aria-label="Anotaciones de ${esc(t.title)}" title="Anotaciones"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>${ns.length?`<span class="${pend?"pend":""}">${pend}</span><span>/${ns.length}</span>`:""}</button>`;
@@ -1033,9 +1105,10 @@ function notesBtnHtml(t){
 function trackRows(tracks,albumId,showAlbum){
   return tracks.map((t,i)=>{const ly=lyricOf(t.id), pct=ly&&ly.progress!=null&&ly.progress<100?ly.progress:null;
    const now=String(currentId)===String(t.id);
-   return `<div class="track ${now?"playing":""}" data-track="${t.id}">
+   const prio=colorDe(t.id);
+   return `<div class="track ${now?"playing":""}${prio?" prio-"+prio:""}" data-track="${t.id}">
     <span class="n">${now?'<svg viewBox="0 0 24 24"><rect x="4" y="10" width="3" height="8" rx="1"/><rect x="10.5" y="5" width="3" height="13" rx="1"/><rect x="17" y="8" width="3" height="10" rx="1"/></svg>':i+1}</span>
-    <button class="main" onclick="tapTrack('${t.id}')" onpointerdown="warmTrack('${t.id}')"><div class="tt">${esc(t.title)}${vbadge(t)}</div>
+    <button class="main" onclick="tapTrack('${t.id}')" onpointerdown="warmTrack('${t.id}')"><div class="tt">${esc(t.title)}${prio?`<span class="prioDot ${prio}" aria-hidden="true"></span>`:""}${vbadge(t)}</div>
     <div class="ta">${esc(t.artist||(albumById(t.albumId)||{}).artist||"")}${showAlbum&&t.albumId!=null?" · "+esc((albumById(t.albumId)||{}).title||""):""}</div></button>
     <span class="offDot" data-off-id="${t.id}" title="Guardada sin conexión" aria-label="Guardada sin conexión"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
     ${pct!=null?`<span class="pct">Letra ${Math.round(pct)}%</span>`:""}
@@ -1380,8 +1453,10 @@ setInterval(()=>{try{if(Object.keys(localStorage)
   .some(k=>k.startsWith("letraPendiente:")))subirLetrasPendientes()}catch(e){}},300000);
 setTimeout(subirLetrasPendientes,4000);
 /* ---------- menús y edición ---------- */
-function openSheet(html,cls){$("#modalRoot").innerHTML=`<div class="modal" onclick="if(event.target===this)closeSheet()"><div class="sheet ${cls||""}">${html}</div></div>`}
+function openSheet(html,cls){const center=cls&&cls.split(" ").includes("notes");
+  $("#modalRoot").innerHTML=`<div class="modal${center?" center":""}" onclick="if(event.target===this)closeSheet()"><div class="sheet ${cls||""}">${html}</div></div>`}
 window.closeSheet=()=>{$("#modalRoot").innerHTML=""};
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#modalRoot .modal"))closeSheet()});
 window.newAlbum=()=>{openSheet(`<h2>Nuevo álbum</h2>
   <label>Título<input id="naT"></label><label>Artista<input id="naA" value="Dejota"></label>
   <button class="pill red" onclick="createAlbum()">Crear álbum</button>`)};
@@ -1423,8 +1498,14 @@ function renderNotesSheet(){
   const t=trackById(notesTrackId);if(!t)return closeSheet();
   const draft=($("#noteText")||{}).value||"";
   const ns=notasDe(notesTrackId), done=ns.filter(n=>n.done).length;
+  const prio=colorDe(notesTrackId);
   openSheet(`<div class="notesHead"><h2>Anotaciones · ${esc(t.title)}</h2>
     ${ns.length?`<span class="notesProg">${done} de ${ns.length} listas</span>`:""}</div>
+   <div class="prioRow" role="radiogroup" aria-label="Color de prioridad">
+    ${[["rojo","Prioridad alta"],["azul","Prioridad media"],["verde","Listo"]].map(([c,lab])=>
+      `<button class="prioBtn ${c}${prio===c?" on":""}" role="radio" aria-checked="${prio===c}" aria-label="${lab}" title="${lab}" onclick="setTrackColor('${c}')"></button>`).join("")}
+    <button class="prioBtn none${!prio?" on":""}" role="radio" aria-checked="${!prio}" aria-label="Sin color" title="Sin color" onclick="setTrackColor('')"></button>
+   </div>
    <div>${ns.length?ns.map(n=>`<div class="noteRow${n.done?" done":""}">
      <button class="noteCheck" onclick="toggleNote('${n.id}')" role="checkbox" aria-checked="${n.done?"true":"false"}" aria-label="${n.done?"Desmarcar":"Marcar"}: ${esc(n.text)}">${n.done?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>':""}</button>
      <div class="noteBody"><div class="noteText">${esc(n.text)}</div>
@@ -1434,13 +1515,19 @@ function renderNotesSheet(){
    <form class="noteAdd" onsubmit="return addNote(event)">
      <input id="noteText" maxlength="500" placeholder="Nueva anotación…" aria-label="Nueva anotación" autocomplete="off" value="${esc(draft)}">
      <button class="pill red" type="submit">Añadir</button></form>
-   <label class="noteName">Tu nombre<input id="noteAuthor" maxlength="40" value="${esc(notaAutor())}" aria-label="Tu nombre"></label>`);
+   <label class="noteName">Tu nombre<input id="noteAuthor" maxlength="40" value="${esc(notaAutor())}" aria-label="Tu nombre"></label>`,"notes");
 }
 async function notaOp(body){
   const r=await api("/api/notas",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(body)});
-  notas=r.notes||notas;render();renderNotesSheet();
+  notas=r.notes||notas;if(r.colors)colores=r.colors;render();renderNotesSheet();
 }
+window.setTrackColor=color=>{
+  colores=colores.filter(c=>String(c.trackId)!==String(notesTrackId));
+  if(color)colores.push({trackId:notesTrackId,color});
+  render();renderNotesSheet();
+  notaOp({op:"color",trackId:notesTrackId,color,author:notaAutor()})
+    .catch(()=>{toast("No se pudo guardar el color");loadAll().catch(()=>{})})};
 window.addNote=e=>{e.preventDefault();
   const text=$("#noteText").value.trim();if(!text)return false;
   $("#noteText").value="";

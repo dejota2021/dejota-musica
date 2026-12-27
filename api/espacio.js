@@ -4,7 +4,7 @@
 const { readJson, writeJson, putRaw, readBody, readJsonBody, syncOk, espacioPinOk, sendJson, coverPath, corsPreflight } = require("./_store");
 const { getLibrary, saveLibrary, slugOf } = require("./_library");
 const { getDriveIndex } = require("./_drive");
-const { getNotasDoc, publicNotes } = require("./_notas");
+const { getNotasDoc, publicNotes, publicColors } = require("./_notas");
 const crypto = require("crypto");
 module.exports.config = { api: { bodyParser: false } };
 
@@ -44,7 +44,7 @@ module.exports = async (req, res) => {
       // Anotaciones con check por canción: viajan con la biblioteca y se
       // escriben por /api/notas (mismo código de /espacio).
       const payload = { library, lyrics: lyrics || { tracks: [] },
-        notas: publicNotes(notasDoc), notasUpdatedAt: notasDoc.updatedAt || 0 };
+        notas: publicNotes(notasDoc), colores: publicColors(notasDoc), notasUpdatedAt: notasDoc.updatedAt || 0 };
       // ETag (26 dic 2026, KV al 90%): si el cliente ya tiene esta
       // versión, 304 sin bajar biblioteca/letras/notas otra vez.
       const etag = '"' + crypto.createHash("sha256")

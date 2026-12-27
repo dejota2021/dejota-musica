@@ -150,7 +150,13 @@ function applyTempoTo(el){
   el.defaultPlaybackRate=rate;
   if(el.playbackRate!==rate)el.playbackRate=rate;
 }
-function applyTempo(){applyTempoTo(audio);applyTempoTo(mixVoz);applyTempoTo(mixPista)}
+function applyTempo(){applyTempoTo(audio);applyTempoTo(mixVoz);
+  /* La pista la ajusta el vigilante de sincronia (micro-velocidad)
+     en el mismo instante; su defaultPlaybackRate si es el tempo. */
+  if(mixPista){try{mixPista.preservesPitch=true}catch(e){}
+    try{mixPista.webkitPreservesPitch=true}catch(e){}
+    mixPista.defaultPlaybackRate=tempoRate()}
+  if(typeof mixSyncTick==="function")mixSyncTick()}
 function paintTempo(){
   const s=syncTempoTrack();
   const target=s.target==null?BPM_MIN:s.target;
@@ -207,9 +213,64 @@ audio.addEventListener("loadedmetadata",()=>{applyTempo();paintTempo()});
 let mixVoz=null,mixPista=null,mixPlaying=false,mixSyncTimer=null,mixTrackId=null;
 let vozVol=100,pistaVol=100;
 let mixCtx=null,vozGain=null,pistaGain=null,mixKeeper=null,mixResumeMain=false;
+let mixStalled=null,mixHardResyncAt=0,mixShownDrift=0;
+/* Reloj comun de la mezcla (27 dic 2026, Dejota: "el cambio de tempo
+   de voz y pista separado crea conflicto, se desincronizan"): la voz
+   manda y la pista la sigue con micro-velocidad (+-8% maximo, pitch
+   conservado, sin cortes) revisada cada 100 ms. Corregir buscando
+   (currentTime) hacia que la pista se trabara recargando y derivara
+   mas. Solo con deriva >350 ms se pausa, se iguala y se reanuda
+   juntos; si un stem se queda cargando, el otro se pausa. */
+function mixSyncTick(){
+  if(!mixVoz||!mixPista)return;
+  const tempo=tempoRate();
+  if(!mixPlaying||mixStalled){
+    if(mixPista.playbackRate!==tempo)mixPista.playbackRate=tempo;
+    return;
+  }
+  if(!audio.paused){ /* la principal arranco: Mix se pausa, nada doble */
+    mixVoz.pause();mixPista.pause();
+    if(mixKeeper)mixKeeper.pause();
+    mixPlaying=false;mixResumeMain=false;paintMixPlay();return;
+  }
+  const drift=mixVoz.currentTime-mixPista.currentTime;
+  const driftMs=Math.round(drift*1000);
+  if(Math.abs(driftMs-mixShownDrift)>=3){
+    mixShownDrift=driftMs;
+    const el=$("#mixDrift");
+    if(el)el.textContent="Sincronía voz/pista: "+(driftMs>0?"+":"")+driftMs+" ms";
+  }
+  if(Math.abs(drift)>0.35&&Date.now()-mixHardResyncAt>2000){
+    mixHardResyncAt=Date.now();
+    mixVoz.pause();mixPista.pause();
+    mixPista.currentTime=mixVoz.currentTime;
+    mixPista.playbackRate=tempo;
+    Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
+    return;
+  }
+  const factor=Math.abs(drift)<0.008?0:Math.max(-0.08,Math.min(0.08,drift*2));
+  const rate=tempo*(1+factor);
+  if(Math.abs(mixPista.playbackRate-rate)>0.001)mixPista.playbackRate=rate;
+}
+function mixWaiting(el){
+  if(!mixPlaying||mixStalled)return;
+  mixStalled=el;
+  (el===mixVoz?mixPista:mixVoz).pause();
+}
+function mixCanPlay(el){
+  if(mixStalled!==el||!mixPlaying)return;
+  mixStalled=null;
+  mixPista.currentTime=mixVoz.currentTime;
+  mixPista.playbackRate=tempoRate();
+  Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
+}
 function mixEls(){
-  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","");mixVoz.crossOrigin="anonymous"}
-  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","");mixPista.crossOrigin="anonymous"}
+  if(!mixVoz){mixVoz=new Audio();mixVoz.preload="auto";mixVoz.setAttribute("playsinline","");mixVoz.crossOrigin="anonymous";
+    mixVoz.addEventListener("waiting",()=>mixWaiting(mixVoz));
+    mixVoz.addEventListener("canplay",()=>mixCanPlay(mixVoz))}
+  if(!mixPista){mixPista=new Audio();mixPista.preload="auto";mixPista.setAttribute("playsinline","");mixPista.crossOrigin="anonymous";
+    mixPista.addEventListener("waiting",()=>mixWaiting(mixPista));
+    mixPista.addEventListener("canplay",()=>mixCanPlay(mixPista))}
   return[mixVoz,mixPista];
 }
 function ensureMixGraph(){
@@ -310,6 +371,7 @@ window.seekMix=v=>{
   if(!mixVoz||!mixPista||!mixVoz.duration)return;
   const t=v/1000*mixVoz.duration;
   mixVoz.currentTime=t;mixPista.currentTime=t;
+  mixSyncTick();
 };
 function stopMix(handBack){
   const resumeMain=mixPlaying||mixResumeMain;
@@ -433,20 +495,12 @@ window.openMix=async()=>{
     <input type="range" id="mixSeek" min="0" max="1000" value="0" oninput="seekMix(this.value)" aria-label="Progreso de la mezcla">
     <span id="mixDur">${fmt(t.durationSecs||0)}</span></div>
    <div class="mixPlay"><button id="mixPlayBtn" onclick="toggleMix()" aria-label="Reproducir o pausar la mezcla"></button></div>
-   <p class="mixNote">Voz y pista separadas y guardadas para esta canción. Al cerrar Mix, la canción sigue donde iba.</p>`;
+   <p class="mixNote">Voz y pista separadas y guardadas para esta canción. Al cerrar Mix, la canción sigue donde iba.</p>
+   <p class="mixNote" id="mixDrift" role="status">Sincronía voz/pista: 0 ms</p>`;
   buildKnob();
   applyTempo();applyMixVolumes();paintMixPlay();paintTempo();
   if(mixSyncTimer)clearInterval(mixSyncTimer);
-  mixSyncTimer=setInterval(()=>{
-    if(!mixPlaying||!mixVoz||!mixPista)return;
-    if(!audio.paused){ /* la principal arrancó: Mix se pausa, nada doble */
-      mixVoz.pause();mixPista.pause();
-      if(mixKeeper)mixKeeper.pause();
-      mixPlaying=false;mixResumeMain=false;paintMixPlay();return;
-    }
-    if(Math.abs(mixVoz.currentTime-mixPista.currentTime)>0.08)
-      mixPista.currentTime=mixVoz.currentTime;
-  },500);
+  mixSyncTimer=setInterval(mixSyncTick,100);
 };
 
 /* Ruedita de tempo en BPM: dial circular con inercia, rango duro

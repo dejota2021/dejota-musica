@@ -322,7 +322,7 @@ module.exports = async (req, res) => {
       // publica su copia (con tumbas de borrado) y recibe la fusión con
       // lo dejado en la web; gana la versión más reciente de cada una.
       case "notas": {
-        const notas = await mergeAndSave((b.notas && b.notas.notes) || []);
+        const notas = await mergeAndSave((b.notas && b.notas.notes) || [], (b.notas && b.notas.colors) || []);
         return sendJson(res, 200, { ok: true, notas });
       }
       default: return sendJson(res, 400, { error: "action" });

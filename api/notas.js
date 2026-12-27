@@ -7,7 +7,7 @@
 // Con enlace personalizado solo se ven/tocan las canciones de ese
 // enlace. Sin acceso válido no se lee ni se escribe nada.
 const { readJsonBody, syncOk, pinOk, espacioPinOk, sendJson, corsPreflight } = require("./_store");
-const { getNotasDoc, applyNoteOp, publicNotes } = require("./_notas");
+const { getNotasDoc, applyNoteOp, publicNotes, publicColors } = require("./_notas");
 const { findLink, resolveAlbum, pinHash, albumLinkPinOk } = require("./_enlaces");
 module.exports.config = { api: { bodyParser: false } };
 
@@ -38,7 +38,7 @@ module.exports = async (req, res) => {
       const a = await auth(req, url.searchParams.get("enlace"));
       if (!a.ok) return sendJson(res, 401, { error: "sin_acceso" });
       const doc = await getNotasDoc();
-      return sendJson(res, 200, { ok: true, notes: publicNotes(doc, a.trackIds), notasUpdatedAt: doc.updatedAt || 0 });
+      return sendJson(res, 200, { ok: true, notes: publicNotes(doc, a.trackIds), colors: publicColors(doc, a.trackIds), notasUpdatedAt: doc.updatedAt || 0 });
     }
     const b = await readJsonBody(req);
     const a = await auth(req, b.enlace || url.searchParams.get("enlace"));
@@ -49,7 +49,7 @@ module.exports = async (req, res) => {
       trackIds: a.trackIds,
     });
     if (r.error) return sendJson(res, 400, { error: r.error });
-    return sendJson(res, 200, { ok: true, notes: publicNotes(r.doc, a.trackIds), notasUpdatedAt: r.doc.updatedAt || 0 });
+    return sendJson(res, 200, { ok: true, notes: publicNotes(r.doc, a.trackIds), colors: publicColors(r.doc, a.trackIds), notasUpdatedAt: r.doc.updatedAt || 0 });
   } catch (e) {
     sendJson(res, 502, { error: "notas_fallo", detalle: String(e && e.message || e).slice(0, 200) });
   }
