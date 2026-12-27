@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- VERSIÓN DE PRUEBA tempo+Mix (27 dic 2026): generada por tools/crear-tempo-prueba.py desde index.html. No reemplaza play.dejota.art ni /espacio; respaldo previo: tag backup-2026-12-27-antes-tempo. -->
+<!-- tempo-prueba: copia de index.html con tempo+Mix ya integrados en toda la web (27 dic 2026, tools/integrar-tempo-mix.py). Respaldo previo: tag 27dic. -->
 <html lang="es"><head>
 <script>if(location.hostname==="musica.dejota.art")location.replace("https://play.dejota.art"+location.pathname+location.search+location.hash);</script>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover, maximum-scale=1, user-scalable=no"><style>html,body{touch-action:manipulation}#playBtn{width:42px;height:42px;min-height:42px}
@@ -192,7 +192,8 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
 input[type=range]::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--accent);border:0}
 input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:transparent}
 
-/* Tempo sin cambio de pitch + Mix (prueba 27 dic 2026) */
+/* tempo-mix:css:inicio */
+/* Tempo sin cambio de pitch + Mix (integrado en toda la web, 27 dic 2026) */
 .wrap{padding-bottom:228px}
 .tempoRow{display:flex;align-items:center;gap:8px;padding:4px 10px 2px;font-size:12px;color:var(--dim)}
 .tempoRow .tLab{font-weight:800;color:var(--text);flex:none}
@@ -201,11 +202,11 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .tempoRow input[type=range]{min-width:0}
 .tempoRow input[type=range]::-webkit-slider-thumb{width:16px;height:16px}
 .tempoRow input[type=range]::-moz-range-thumb{width:16px;height:16px}
-.tempoChip{flex:none;min-height:28px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}
+.tempoChip{flex:none;min-height:28px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums;background:none;font-family:inherit;cursor:pointer}
 .tempoChip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.tempoVal{flex:none;min-height:28px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.tempoVal{flex:none;min-height:28px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;background:none;border:0;font-family:inherit;cursor:pointer}
 .tempoVal.on{color:var(--accent)}
-.mixBtn{flex:none;min-height:28px;padding:2px 12px;border:1px solid var(--accent);border-radius:999px;font-size:12px;font-weight:800;color:var(--accent)}
+.mixBtn{flex:none;min-height:28px;padding:2px 12px;border:1px solid var(--accent);border-radius:999px;font-size:12px;font-weight:800;color:var(--accent);background:none;font-family:inherit;cursor:pointer}
 .lyTempoRow{display:flex;align-items:center;gap:8px;padding:6px 2px 0;font-size:12px;color:rgba(255,255,255,.7)}
 .lyTempoRow .tLab{font-weight:800;color:#fff;flex:none}
 .lyTempoRow input[type=range]{min-width:0;background:rgba(255,255,255,.3)}
@@ -216,12 +217,12 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .mixPanel{position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto}
 .mixCol{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
 .mixTop{display:flex;align-items:center;gap:10px}
-.mixTop .down{width:40px;height:40px;min-height:40px;border-radius:50%;background:var(--surface-2);color:var(--text);display:grid;place-items:center;flex:none}
+.mixTop .down{width:40px;height:40px;min-height:40px;border-radius:50%;background:var(--surface-2);color:var(--text);display:grid;place-items:center;flex:none;border:0;cursor:pointer}
 .mixTop .down svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .mixTitle{font-size:15px;font-weight:800}
 .mixSub{font-size:12px;color:var(--dim)}
 .mixHead{display:flex;align-items:center;gap:12px;margin-top:18px}
-.mixHead img,.mixHead .ph{width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none;display:grid;place-items:center;font-size:20px}
+.mixHead img,.mixHead .ph{width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none;display:grid;place-items:center;font-size:20px;background:var(--surface-2);color:var(--text)}
 .mixCard{margin-top:18px;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:18px 16px;display:flex;flex-direction:column;gap:18px}
 .mixSlider{display:flex;align-items:center;gap:12px}
 .mixSlider .lab{width:48px;flex:none;font-size:15px;font-weight:800}
@@ -230,28 +231,16 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .mixSlider input[type=range]::-moz-range-thumb{width:18px;height:18px}
 .mixSlider .val{width:48px;flex:none;text-align:right;font-size:14px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}
 .mixPresets{display:flex;flex-wrap:wrap;gap:6px}
-.mixPresets button{min-height:32px;padding:4px 14px;border:1px solid var(--border);border-radius:999px;font-size:13px;font-weight:700;color:var(--dim)}
+.mixPresets button{min-height:32px;padding:4px 14px;border:1px solid var(--border);border-radius:999px;font-size:13px;font-weight:700;color:var(--dim);background:none;font-family:inherit;cursor:pointer}
 .mixPresets button.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.knobWrap{display:flex;flex-direction:column;align-items:center;margin-top:22px}
-.knob{position:relative;width:168px;height:168px;border-radius:50%;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;background:radial-gradient(circle at 35% 30%,var(--surface-2),var(--surface) 62%,#000 130%);border:1px solid var(--border);box-shadow:0 14px 34px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08)}
-.knob:active{cursor:grabbing}
-.knob .tick{position:absolute;left:50%;top:50%;border-radius:999px;background:var(--border)}
-.knob .tick.center{background:var(--accent)}
-.knob .tick.active{background:var(--text)}
-.knob .face{position:absolute;left:50%;top:50%;width:118px;height:118px;border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(circle at 38% 32%,rgba(255,255,255,.10),rgba(0,0,0,.28) 70%);border:1px solid rgba(255,255,255,.07)}
-.knob .needle{position:absolute;left:50%;top:50%;width:5px;height:22px;border-radius:999px;background:var(--accent);box-shadow:0 0 10px rgba(225,6,0,.65)}
-.knob .readout{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
-.knob .readout .v{font-size:30px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
-.knob .readout .v.on{color:var(--accent)}
-.knob .readout .p{margin-top:5px;max-width:104px;text-align:center;line-height:1.3;font-size:11px;font-weight:600;color:var(--dim);font-variant-numeric:tabular-nums}
-.knobLab{margin-top:10px;font-size:11px;font-weight:800;letter-spacing:.08em;color:var(--dim)}
 .mixProg{display:flex;align-items:center;gap:8px;margin-top:22px;font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
 .mixPlay{display:grid;place-items:center;margin-top:14px}
-.mixPlay button{width:64px;height:64px;min-height:64px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center}
+.mixPlay button{width:64px;height:64px;min-height:64px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;border:0;cursor:pointer}
 .mixPlay svg{width:30px;height:30px;fill:currentColor}
 .mixNote{margin-top:16px;text-align:center;font-size:12px;color:var(--dim)}
 .mixEmpty{margin-top:22px;border:1px solid var(--border);background:var(--surface);border-radius:18px;padding:26px 20px;text-align:center}
 .mixEmpty p{color:var(--dim);font-size:14px;margin-top:6px}
+/* tempo-mix:css:fin */
 /* letra a pantalla completa */
 .lyricsPanel{position:fixed;inset:0;z-index:45;background:#000;display:flex;flex-direction:column}
 .lyricsBg{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -436,7 +425,9 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 </div>
 <main class="wrap" id="main" hidden></main>
 <div class="lyricsPanel" id="lyricsPanel" hidden></div>
+<!-- tempo-mix:panel:inicio -->
 <div class="mixPanel" id="mixPanel" hidden></div>
+<!-- tempo-mix:panel:fin -->
 <div class="player" id="player" hidden></div>
 <div id="modalRoot"></div>
 <div class="toast" id="toast"></div>
@@ -461,6 +452,13 @@ function listKeyForTrack(t){if(!t||t.albumId==null||!lib)return null;
   return l?"list:"+String(l.id):"sin:"+String(t.albumId)}
 let shuffle=false, repeat=false, followAlbum=true, lyricsWanted=false;
 const audio=$("#audio");
+/* tempo-mix:js:inicio */
+/* Adaptador tempo+Mix -> página interna (biblioteca completa). */
+function tmTrack(){try{return trackById(currentId)||null}catch(e){return null}}
+function tmCover(t){try{const a=albumById(t.albumId);return a&&a.coverKey?coverUrl(a):""}catch(e){return ""}}
+function tmArtist(t){try{const a=albumById(t.albumId);return t.artist||(a&&a.artist)||""}catch(e){return t.artist||""}}
+function tmPaintRange(el){try{paintRange(el)}catch(e){}}
+
 /* ---------- Tempo en BPM sin cambio de pitch (27 dic 2026) ----------
    Dejota: "que el tempo funcione con bpm y no con 1.00x... tempo de
    40 a 180 no pasan" y "al cambiar tempo sepamos en que tempo nuevo
@@ -469,7 +467,9 @@ const audio=$("#audio");
    (id+tamano, analizado el 27 dic 2026) cubre mientras sincroniza.
    Velocidad = BPM nuevo / BPM original, rango duro 40-180, pitch
    intacto con preservesPitch. Cada cancion arranca en su BPM
-   original. La posicion real manda: letra y progreso siguen solos. */
+   original. La posicion real manda: letra y progreso siguen solos.
+   Integrado en toda la web el 27 dic 2026 (antes solo tempo-prueba). */
+const q$=s=>document.querySelector(s);
 const BPM_MIN=40,BPM_MAX=180;
 const BPM_FALLBACK={"10-6370560":103,"12-6370560":97,"13-6370560":104,"14-6370560":119,"15-6370560":100,"16-7040640":120,"17-4800000":136,"18-5637120":109,"19-5297280":116,"20-4481280":88,"21-5290560":98,"24-5680320":120,"26-6857280":98,"27-4464960":92,"28-4693440":90,"30-8079360":100,"32-5853381":107,"33-6328320":130,"34-4800000":92,"36-7079965":107,"38-6268800":85,"41-3498388":112,"42-2304009":100,"43-2690183":154,"44-1455846":110};
 function clampBpm(v){v=Math.round(Number(v));return isFinite(v)?Math.min(BPM_MAX,Math.max(BPM_MIN,v)):BPM_MIN}
@@ -481,11 +481,11 @@ function originalBpm(t){
 }
 let tempoBpm=null,tempoTrackId=null;
 function syncTempoTrack(){
-  let t=null;
-  try{t=trackById(currentId)}catch(e){t=null}
+  const t=tmTrack();
   const orig=originalBpm(t);
-  if(String(tempoTrackId)!==String(currentId)){
-    tempoTrackId=currentId;
+  const id=t?t.id:null;
+  if(String(tempoTrackId)!==String(id)){
+    tempoTrackId=id;
     tempoBpm=orig; /* cada cancion arranca en su BPM original */
   }else if(tempoBpm==null&&orig!=null){
     tempoBpm=orig;
@@ -515,7 +515,7 @@ function paintTempo(){
   const target=s.target==null?BPM_MIN:s.target;
   const pct=(target-BPM_MIN)/(BPM_MAX-BPM_MIN)*100;
   [["#tempoRange",false],["#lyTempoRange",true]].forEach(([sel,light])=>{
-    const el=$(sel);if(!el)return;
+    const el=q$(sel);if(!el)return;
     el.disabled=s.original==null;
     if(document.activeElement!==el)el.value=target;
     el.style.background=`linear-gradient(90deg,${light?"#fff":"var(--accent)"} ${pct}%,${light?"rgba(255,255,255,.3)":"var(--border)"} ${pct}%)`;
@@ -548,7 +548,8 @@ audio.addEventListener("loadedmetadata",()=>{applyTempo();paintTempo()});
    Separacion 100% MANUAL, cancion por cancion (Dejota, 27 dic 2026:
    "No hacerlo automaticamente. Yo selecciono cada una que necesite
    despues"): aqui nunca se pide una separacion; solo suenan los
-   stems que el ya pidio desde el espacio MUSICA. Los stems se cargan
+   stems que el ya pidio desde el espacio MUSICA (al separarla, los
+   stems se suben a audio/stems/ de esta repo). Los stems se cargan
    SIEMPRE desde GitHub Pages (nada de audio pesado por Vercel), igual
    que el audio normal. Al cerrar Mix, la cancion principal retoma
    donde iba.
@@ -627,9 +628,12 @@ function keeperEl(){
 function applyMixVolumes(){
   if(mixCtx&&vozGain)vozGain.gain.setTargetAtTime(vozVol/100,mixCtx.currentTime,0.03);
   if(mixCtx&&pistaGain)pistaGain.gain.setTargetAtTime(pistaVol/100,mixCtx.currentTime,0.03);
-  const vv=$("#vozVal"),pv=$("#pistaVal");
+  const vv=q$("#vozVal"),pv=q$("#pistaVal");
   if(vv)vv.textContent=vozVol+"%";
   if(pv)pv.textContent=pistaVol+"%";
+  const vs=q$("#vozRange"),ps=q$("#pistaRange");
+  if(vs)vs.style.setProperty("--p",vozVol+"%");
+  if(ps)ps.style.setProperty("--p",pistaVol+"%");
   document.querySelectorAll(".mixPresets button").forEach(b=>{
     b.classList.toggle("on",Number(b.dataset.voz)===vozVol&&Number(b.dataset.pista)===pistaVol);
   });
@@ -638,13 +642,13 @@ window.setVozVol=v=>{vozVol=Math.min(100,Math.max(0,Math.round(Number(v)||0)));a
 window.setPistaVol=v=>{pistaVol=Math.min(100,Math.max(0,Math.round(Number(v)||0)));applyMixVolumes()};
 window.mixPreset=(voz,pista)=>{
   vozVol=voz;pistaVol=pista;
-  const vs=$("#vozRange"),ps=$("#pistaRange");
+  const vs=q$("#vozRange"),ps=q$("#pistaRange");
   if(vs)vs.value=voz;
   if(ps)ps.value=pista;
   applyMixVolumes();
 };
 function paintMixPlay(){
-  const b=$("#mixPlayBtn");
+  const b=q$("#mixPlayBtn");
   if(b)b.innerHTML=`<svg viewBox="0 0 24 24">${mixPlaying?'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>'}</svg>`;
 }
 function mixPositionNow(){
@@ -689,10 +693,10 @@ function mixSchedule(offset){
   return true;
 }
 function paintMixProgress(){
-  const bar=$("#mixSeek"),cur=$("#mixCur");
+  const bar=q$("#mixSeek"),cur=q$("#mixCur");
   const pos=mixPositionNow();
   if(bar&&document.activeElement!==bar&&mixDuration){
-    bar.value=Math.round(pos/mixDuration*1000);paintRange(bar);
+    bar.value=Math.round(pos/mixDuration*1000);tmPaintRange(bar);
   }
   if(cur)cur.textContent=fmt(pos);
 }
@@ -731,17 +735,28 @@ function stopMix(handBack){
   mixPlaying=false;mixResumeMain=false;mixReady=false;
   mixVozBuf=null;mixPistaBuf=null;
   if(mixProgressTimer){clearInterval(mixProgressTimer);mixProgressTimer=null}
-  if(handBack&&mixTrackId!=null&&String(mixTrackId)===String(currentId)){
+  const cur=tmTrack();
+  if(handBack&&mixTrackId!=null&&cur&&String(mixTrackId)===String(cur.id)){
     if(audio.duration)audio.currentTime=Math.min(pos,audio.duration);
     if(resumeMain)audio.play().catch(()=>{});
   }
   mixTrackId=null;
 }
-window.closeMix=()=>{stopMix(true);$("#mixPanel").hidden=true};
+window.closeMix=()=>{stopMix(true);q$("#mixPanel").hidden=true};
+/* Al sonar otra cancion (siguiente, lista, controles del sistema),
+   Mix de la anterior se cierra sin entregar posicion y el tempo
+   arranca en el BPM original de la nueva. */
+window.tmOnPlay=t=>{
+  if(mixTrackId!=null&&(!t||String(mixTrackId)!==String(t.id))){
+    stopMix(false);
+    const p=q$("#mixPanel");if(p)p.hidden=true;
+  }
+  syncTempoTrack();applyTempo();paintTempo();
+};
 window.openMix=async()=>{
-  const t=trackById(currentId);
+  const t=tmTrack();
   if(!t){toast("Elige una canción primero");return}
-  const a=albumById(t.albumId),p=$("#mixPanel");
+  const p=q$("#mixPanel");
   const mainWasPlaying=!audio.paused&&!audio.ended;
   stopMix(false);
   const openGen=mixOpenGen;
@@ -749,15 +764,16 @@ window.openMix=async()=>{
   p.hidden=false;
   p.onpointerdown=()=>{resumeMixGraph()};
   ensureMixGraph();resumeMixGraph();
+  const cover=tmCover(t);
   p.innerHTML=`<div class="mixCol">
    <div class="mixTop">
     <button class="down" onclick="closeMix()" aria-label="Cerrar Mix"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button>
     <div><div class="mixTitle">Mix</div><div class="mixSub">Voz y pista por separado · tiempo original</div></div>
    </div>
    <div class="mixHead">
-    ${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}">${esc((t.title||"?")[0])}</div>`}
+    ${cover?`<img src="${cover}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph">${esc((t.title||"?")[0])}</div>`}
     <div style="min-width:0"><div style="font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.title)}${vbadge(t)}</div>
-    <div class="mixSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(t.artist||(a&&a.artist)||"")}</div></div>
+    <div class="mixSub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(tmArtist(t))}</div></div>
    </div>
    <div id="mixBody"><div class="mixEmpty"><b>Cargando Mix…</b></div></div>
   </div>`;
@@ -784,7 +800,7 @@ window.openMix=async()=>{
   }catch(e){
     notSeparated=String(e&&e.message||"").includes("404");
     if(!notSeparated&&openGen===mixOpenGen&&!p.hidden){
-      const body=$("#mixBody");
+      const body=q$("#mixBody");
       if(body)body.innerHTML=`<div class="mixEmpty"><b>No se pudieron cargar voz y pista</b>
        <p>Cierra Mix y vuelve a abrirlo para reintentar. La reproducción
        normal no se toca.</p></div>`;
@@ -792,7 +808,7 @@ window.openMix=async()=>{
     if(!notSeparated)return;
   }
   if(openGen!==mixOpenGen||String(mixTrackId)!==String(t.id)||p.hidden)return;
-  const body=$("#mixBody");
+  const body=q$("#mixBody");
   if(notSeparated||!vozBuf||!pistaBuf){
     body.innerHTML=`<div class="mixEmpty"><b>Voz y pista aún sin separar</b>
      <p>Toca «Separar voz y pista» en el espacio MUSICA, en Mix,
@@ -840,7 +856,7 @@ window.openMix=async()=>{
   if(mainWasPlaying)startMix();
 };
 applyTempo();
-
+/* tempo-mix:js:fin */
 /* Drive manda CORP same-site: sin CORS el <audio> cross-site queda bloqueado
    (no suena nada). crossOrigin=anonymous + export=media lo resuelve; si aun
    asi falla, respaldo: fetch CORS (ACAO *) -> blob -> objectURL. */
@@ -1098,7 +1114,7 @@ function playCurrent(){const id=queue[qIndex];const t=trackById(id);if(!t)return
   if(String(id)!==String(currentId))nuevaSeleccion();
   currentId=id;{const k=listKeyForTrack(t);if(k)openListKeys.add(k)}
   const src=audioUrl(t);__blobRetryFor="";audio.dataset.fallback="";if(audio.dataset.src!==src){const at=audio.dataset.id===String(id)?audio.currentTime:0;audio.src=src;audio.dataset.id=String(id);audio.dataset.src=src;if(at)audio.addEventListener("loadedmetadata",function once(){audio.removeEventListener("loadedmetadata",once);try{audio.currentTime=Math.min(at,audio.duration||at)}catch(e){}})}
-  syncTempoTrack();applyTempo();paintTempo();audio.play().catch(()=>{});
+  tmOnPlay(t);audio.play().catch(()=>{});
   if(view.name==="album"&&t.albumId!=null&&String(view.id)!==String(t.albumId))view={name:"album",id:t.albumId};
   renderPlayer();render();
   if(lyricsWanted)maybeOpenLyrics(t);
@@ -1188,7 +1204,7 @@ function renderPlayer(){
     <button onclick="step(1)" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
     <button class="stroke ${repeat?"on":""}" onclick="repeat=!repeat;if(repeat)followAlbum=false;renderPlayer()" aria-label="Repetir"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M7 22l-3-3 3-3M20 5H8a4 4 0 0 0-4 4v1M4 19h12a4 4 0 0 0 4-4v-1"/></svg></button>
     <button class="stroke ${followAlbum?"on":""}" onclick="followAlbum=!followAlbum;if(followAlbum)repeat=false;renderPlayer();toast(followAlbum?'Seguir de lista en lista y de álbum en álbum':'Seguir apagado')" aria-label="Seguir con la próxima lista o álbum"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2"/></svg></button>
-   </div></div>
+   </div></div><!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
     <span class="tLab">Tempo</span><span class="tNote">sin cambiar el tono</span>
     <input type="range" id="tempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
@@ -1196,7 +1212,8 @@ function renderPlayer(){
     <button class="tempoChip" data-delta="10" onclick="tempoDelta(10)" aria-label="Tempo 10 BPM mas que el original">+10</button>
     <button class="tempoVal" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">BPM</button>
     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
-   </div>`;
+   </div>
+<!-- tempo-mix:row:fin -->`;
   paintRange($("#seek"));paintTempo();syncLyPlay();
 }
 function syncLyPlay(){const b=$("#lyPlayBtn");if(b)b.innerHTML=
@@ -1232,12 +1249,14 @@ function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||
      <button id="lyPlayBtn" onclick="togglePlay()" aria-label="Reproducir o pausar"></button>
      <button onclick="step(1)" aria-label="Siguiente"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
      <button class="stroke ${repeat?"on":""}" onclick="repeat=!repeat;if(repeat)followAlbum=false;this.classList.toggle('on',repeat);renderPlayer()" aria-label="Repetir"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M7 22l-3-3 3-3M20 5H8a4 4 0 0 0-4 4v1M4 19h12a4 4 0 0 0 4-4v-1"/></svg></button>
-    </div>
+    </div><!-- tempo-mix:lyrow:inicio -->
     <div class="lyTempoRow">
      <span class="tLab">Tempo</span>
      <input type="range" id="lyTempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
      <button class="tempoVal" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">BPM</button>
-    </div></div></div>`;
+     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
+    </div>
+<!-- tempo-mix:lyrow:fin --></div></div>`;
   paintRange($("#lySeek"),true);paintTempo();syncLyPlay();syncLyric(true)}
 window.closeLyrics=()=>{lyricsWanted=false;$("#lyricsPanel").hidden=true};
 function syncLyric(force){const p=$("#lyricsPanel");if(p.hidden)return;
