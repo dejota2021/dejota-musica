@@ -505,12 +505,16 @@ function applyTempoTo(el){
   el.defaultPlaybackRate=rate;
   if(el.playbackRate!==rate)el.playbackRate=rate;
 }
-function applyTempo(){applyTempoTo(audio);applyTempoTo(mixVoz);
-  /* La pista la ajusta el vigilante de sincronia (micro-velocidad)
-     en el mismo instante; su defaultPlaybackRate si es el tempo. */
+function applyTempo(){applyTempoTo(audio);
+  /* Stems siempre a tiempo original 1.00x (Dejota, 27 dic 2026:
+     "aplicar el cambio de tempo solo en version original, en la
+     version stem solo el tiempo original"): el tempo nunca toca
+     voz/pista; el vigilante solo cierra el offset de arranque. */
+  if(mixVoz){mixVoz.defaultPlaybackRate=1;
+    if(mixVoz.playbackRate!==1)mixVoz.playbackRate=1}
   if(mixPista){try{mixPista.preservesPitch=true}catch(e){}
     try{mixPista.webkitPreservesPitch=true}catch(e){}
-    mixPista.defaultPlaybackRate=tempoRate()}
+    mixPista.defaultPlaybackRate=1}
   if(typeof mixSyncTick==="function")mixSyncTick()}
 function paintTempo(){
   const s=syncTempoTrack();
@@ -531,7 +535,6 @@ function paintTempo(){
     const bpm=s.original==null?null:clampBpm(s.original+Number(el.dataset.delta||0));
     el.classList.toggle("on",bpm!=null&&s.target===bpm);
   });
-  paintKnob();
 }
 window.setTempoBpm=v=>{
   const s=syncTempoTrack();
@@ -578,7 +581,7 @@ let mixStalled=null,mixHardResyncAt=0,mixShownDrift=0;
    juntos; si un stem se queda cargando, el otro se pausa. */
 function mixSyncTick(){
   if(!mixVoz||!mixPista)return;
-  const tempo=tempoRate();
+  const tempo=1; /* stems a tiempo original siempre */
   if(!mixPlaying||mixStalled){
     if(mixPista.playbackRate!==tempo)mixPista.playbackRate=tempo;
     return;
@@ -616,7 +619,7 @@ function mixCanPlay(el){
   if(mixStalled!==el||!mixPlaying)return;
   mixStalled=null;
   mixPista.currentTime=mixVoz.currentTime;
-  mixPista.playbackRate=tempoRate();
+  mixPista.playbackRate=1;
   Promise.all([mixVoz.play(),mixPista.play()]).catch(()=>{});
 }
 function mixEls(){
@@ -783,14 +786,8 @@ window.openMix=async()=>{
      cuando quieras separarlas; quedan guardadas para esta canción y
      entran aquí al instante. Nada se separa solo. La reproducción
      normal no se toca.</p></div>
-     <div class="knobWrap">
-      <div class="knob" id="tempoKnob" role="slider" tabindex="0"
-        aria-label="Ruedita de tempo en BPM sin cambiar el tono (pitch)"
-        aria-valuemin="40" aria-valuemax="180"
-        title="Gira para cambiar el tempo en BPM · doble toque: BPM original"></div>
-      <div class="knobLab">TEMPO 40-180 BPM · SIN CAMBIAR EL TONO</div>
      </div>`;
-    buildKnob();paintTempo();
+    paintTempo();
     return;
   }
   const[voz,pista]=mixEls();
@@ -839,131 +836,17 @@ window.openMix=async()=>{
      <button data-voz="100" data-pista="0" onclick="mixPreset(100,0)">Solo voz</button>
     </div>
    </div>
-   <div class="knobWrap">
-    <div class="knob" id="tempoKnob" role="slider" tabindex="0"
-      aria-label="Ruedita de tempo en BPM sin cambiar el tono (pitch)"
-      aria-valuemin="40" aria-valuemax="180"
-      title="Gira para cambiar el tempo en BPM · doble toque: BPM original"></div>
-    <div class="knobLab">TEMPO 40-180 BPM · SIN CAMBIAR EL TONO</div>
-   </div>
    <div class="mixProg"><span id="mixCur">${fmt(startAt)}</span>
     <input type="range" id="mixSeek" min="0" max="1000" value="0" oninput="seekMix(this.value)" aria-label="Progreso de la mezcla">
     <span id="mixDur">${fmt(t.durationSecs||0)}</span></div>
    <div class="mixPlay"><button id="mixPlayBtn" onclick="toggleMix()" aria-label="Reproducir o pausar la mezcla"></button></div>
    <p class="mixNote">Voz y pista separadas y guardadas para esta canción. Al cerrar Mix, la canción sigue donde iba.</p>
    <p class="mixNote" id="mixDrift" role="status">Sincronía voz/pista: 0 ms</p>`;
-  buildKnob();
   applyTempo();applyMixVolumes();paintMixPlay();paintTempo();
   if(mixSyncTimer)clearInterval(mixSyncTimer);
   mixSyncTimer=setInterval(mixSyncTick,100);
 };
 
-/* Ruedita de tempo en BPM: dial circular con inercia, rango duro
-   40-180, marca en el BPM original y centro con el BPM nuevo exacto
-   ("Original X -> Ahora Y BPM" en vivo). Doble toque: original. */
-function paintKnob(){
-  const knob=$("#tempoKnob");
-  if(!knob)return;
-  const s=syncTempoTrack();
-  const shown=s.target==null?s.original:s.target;
-  const angle=shown==null?-135:-135+(shown-BPM_MIN)/(BPM_MAX-BPM_MIN)*270;
-  const needle=knob.querySelector(".needle");
-  if(needle)needle.style.transform=`translate(-50%,-50%) rotate(${angle}deg) translateY(-52px)`;
-  knob.querySelectorAll(".tick").forEach((tick,i)=>{
-    const tickBpm=BPM_MIN+i*10;
-    tick.classList.toggle("active",shown!=null&&tickBpm<=shown);
-    tick.classList.toggle("center",s.original!=null&&tickBpm===s.original);
-  });
-  const v=knob.querySelector(".readout .v");
-  const pctEl=knob.querySelector(".readout .p");
-  if(v){
-    v.textContent=shown==null?"--":String(shown);
-    v.classList.toggle("on",s.target!=null&&s.target!==s.original);
-  }
-  if(pctEl)pctEl.textContent=s.original!=null&&s.target!=null
-    ?"BPM · Original "+s.original+" \u2192 Ahora "+s.target+" BPM"
-    :"Analizando BPM\u2026";
-  if(shown!=null)knob.setAttribute("aria-valuenow",String(shown));
-  knob.setAttribute("aria-valuetext",s.original!=null&&s.target!=null
-    ?"Original "+s.original+" BPM, ahora "+s.target+" BPM":"Analizando BPM");
-}
-function buildKnob(){
-  const knob=$("#tempoKnob");
-  if(!knob||knob.dataset.built)return;
-  knob.dataset.built="1";
-  let html="";
-  for(let i=0;i<15;i++){
-    const tickBpm=BPM_MIN+i*10;
-    html+=`<span class="tick" style="width:2px;height:9px;transform:translate(-50%,-50%) rotate(${-135+(tickBpm-BPM_MIN)/(BPM_MAX-BPM_MIN)*270}deg) translateY(-76px)"></span>`;
-  }
-  html+=`<span class="face"></span><span class="needle"></span>
-   <span class="readout"><span class="v"></span><span class="p"></span></span>`;
-  knob.innerHTML=html;
-  let drag=null,inertia=null;
-  const stopInertia=()=>{if(inertia)cancelAnimationFrame(inertia);inertia=null};
-  const angleOf=e=>{
-    const r=knob.getBoundingClientRect();
-    return Math.atan2(e.clientY-(r.top+r.height/2),e.clientX-(r.left+r.width/2))*180/Math.PI;
-  };
-  knob.addEventListener("pointerdown",e=>{
-    const s=syncTempoTrack();
-    if(s.target==null)return;
-    stopInertia();
-    knob.setPointerCapture(e.pointerId);
-    drag={last:angleOf(e),bpm:s.target,vel:0,at:performance.now()};
-  });
-  knob.addEventListener("pointermove",e=>{
-    if(!drag)return;
-    const angle=angleOf(e);
-    let delta=angle-drag.last;
-    if(delta>180)delta-=360;
-    if(delta<-180)delta+=360;
-    drag.last=angle;
-    const now=performance.now(),dt=Math.max(1,now-drag.at);
-    drag.at=now;
-    const next=clampBpm(drag.bpm+delta/270*(BPM_MAX-BPM_MIN));
-    drag.vel=(next-drag.bpm)/dt*1000;
-    drag.bpm=next;
-    setTempoBpm(next);
-  });
-  const release=()=>{
-    if(!drag)return;
-    let vel=drag.vel,current=drag.bpm;
-    drag=null;
-    const settle=()=>{
-      const s=syncTempoTrack();
-      if(s.original!=null&&Math.abs(current-s.original)<=1)setTempoBpm(s.original);
-    };
-    if(Math.abs(vel)<8){settle();return}
-    let last=performance.now();
-    const step=now=>{
-      const dt=Math.min(50,now-last)/1000;
-      last=now;
-      current=clampBpm(current+vel*dt);
-      vel*=Math.pow(0.02,dt);
-      setTempoBpm(current);
-      if(Math.abs(vel)>2&&current>BPM_MIN&&current<BPM_MAX)inertia=requestAnimationFrame(step);
-      else{inertia=null;settle()}
-    };
-    inertia=requestAnimationFrame(step);
-  };
-  knob.addEventListener("pointerup",release);
-  knob.addEventListener("pointercancel",release);
-  knob.addEventListener("dblclick",()=>{stopInertia();tempoOriginal()});
-  knob.addEventListener("wheel",e=>{
-    e.preventDefault();stopInertia();
-    const s=syncTempoTrack();
-    if(s.target!=null)setTempoBpm(s.target+(e.deltaY<0?1:-1));
-  },{passive:false});
-  knob.addEventListener("keydown",e=>{
-    const s=syncTempoTrack();
-    if(s.target==null)return;
-    if(e.key==="ArrowUp"||e.key==="ArrowRight"){e.preventDefault();setTempoBpm(s.target+1)}
-    else if(e.key==="ArrowDown"||e.key==="ArrowLeft"){e.preventDefault();setTempoBpm(s.target-1)}
-    else if(e.key==="Home"){e.preventDefault();tempoOriginal()}
-  });
-  paintKnob();
-}
 applyTempo();
 
 /* Drive manda CORP same-site: sin CORS el <audio> cross-site queda bloqueado
