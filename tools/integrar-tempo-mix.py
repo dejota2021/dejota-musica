@@ -597,11 +597,18 @@ window.openMix=async()=>{
 applyTempo();
 """
 
+# Fila del mini reproductor: check de anotaciones solo aquí (sin
+# columna en la lista) + Mix/Bpm, y debajo las anotaciones de la
+# canción que suena en la vista principal, como en el espacio
+# (27 dic 2026, Dejota). notesBtnHtml/mainNotesHtml viven en la
+# página, fuera de los bloques tempo-mix.
 TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
+    ${t?notesBtnHtml(t):""}
     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
     <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
    </div>
+   ${t?mainNotesHtml(t):""}
 <!-- tempo-mix:row:fin -->"""
 
 LY_TEMPO_ROW = """<!-- tempo-mix:lyrow:inicio -->
