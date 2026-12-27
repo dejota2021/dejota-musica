@@ -1,20 +1,26 @@
 #!/usr/bin/env python3
-"""Integra tempo (BPM) + Mix voz/pista en TODA la web de música.
+"""Integra tempo (BPM) + Mix voz/pista SOLO en el play principal/interna.
 
-Pedido de Dejota, 27 dic 2026: «Intégralo en la repo dejando una
+Corrección de Dejota, 27 dic 2026: «No pero no era en mood. Era el
+play nada más, mood déjalo como estaba». Tempo+Mix NO van en las
+páginas de álbum (2027mood, sony, catalogo, 3m3, sony-camps): esas
+quedan como estaban antes de la integración 6f7648f (respaldo tag
+`27dic`). Este script ya no las toca; integrate_album queda solo
+como referencia histórica, sin llamarse.
+
+Pedido original, 27 dic 2026: «Intégralo en la repo dejando una
 parte como respaldo "27dic" y actualicemos para mirar el
 funcionamiento. Si todo ok pasamos a vercel».
 
 Respaldo previo (antes de integrar): tag `27dic` y rama
 `respaldo-27dic` en el commit anterior a esta integración.
 
-Páginas integradas (las dos familias de la repo):
+Páginas integradas (solo el play principal/interna):
 - Interna (PIN, biblioteca completa): index.html, espacio.html,
   espacio/index.html, 404.html.
-- Álbum (link por álbum con nombre+PIN): 2027mood/, sony/,
-  catalogo/, 3m3/, sony-camps.html, sony-camps/.
-- tempo-prueba.html queda como copia de la interna integrada
-  (misma ruta de siempre, ya sin ser la única con tempo+Mix).
+- Álbum (2027mood/, sony/, catalogo/, 3m3/, sony-camps): SIN
+  tempo+Mix, como estaban antes (corrección 27 dic 2026).
+- tempo-prueba.html queda como copia de la interna integrada.
 
 Reglas que no cambian (27 dic 2026):
 - Tempo 40-180 BPM sin cambiar el tono, SOLO en la canción
@@ -659,7 +665,7 @@ def sync_prueba() -> None:
     s = (REPO / "index.html").read_text(encoding="utf-8")
     s = s.replace(
         "<!-- play.dejota.art versión 2026-12-26: optimización KV, offline reemplazo, pestañas cerradas -->",
-        "<!-- tempo-prueba: copia de index.html con tempo+Mix ya integrados en toda la web "
+        "<!-- tempo-prueba: copia de index.html con tempo+Mix solo en el play principal/interna "
         "(27 dic 2026, tools/integrar-tempo-mix.py). Respaldo previo: tag 27dic. -->", 1)
     s = s.replace("<title>Playlist de música — Dejota</title>",
                   "<title>Tempo + Mix prueba — Dejota</title>", 1)
@@ -671,9 +677,8 @@ def sync_prueba() -> None:
 def main() -> None:
     for rel in ["index.html", "espacio.html", "espacio/index.html", "404.html"]:
         integrate_internal(REPO / rel)
-    for rel in ["2027mood/index.html", "sony/index.html", "catalogo/index.html",
-                "3m3/index.html", "sony-camps.html", "sony-camps/index.html"]:
-        integrate_album(REPO / rel)
+    # Álbumes SIN tempo+Mix (corrección Dejota 27 dic 2026: «era el
+    # play nada más, mood déjalo como estaba»): no se tocan aquí.
     sync_prueba()
 
 
