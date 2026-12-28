@@ -209,9 +209,21 @@ function fusionarLetras(vivas){
   ((D.lyrics||{}).tracks||[]).forEach(function(t){
     if(t&&t.id!=null&&!porId[String(t.id)]&&(t.lines||[]).length)out.push(t)});
   return {tracks:out}}
+function fusionarStems(tracks){
+  /* hasStems (28 dic 2026): si el vivo no lo trae, se hereda del espejo
+     solo si es la MISMA versión exacta (tamaño+versión); versión nueva
+     sin stems confirmados = sin puntico y Mix no usa stems viejos. */
+  var snap={};(((D.library||{}).tracks)||[]).forEach(function(t){
+    if(t&&t.id!=null)snap[String(t.id)]=t});
+  (tracks||[]).forEach(function(t){
+    if(!t||t.id==null||typeof t.hasStems==="boolean")return;
+    var p=snap[String(t.id)];
+    t.hasStems=!!(p&&p.hasStems&&trackSig(p)===trackSig(t))});
+  return tracks}
 function aplicarEspacio(d){
   if(!d||typeof d!=="object")return;
   var lib=d.library;
+  if(lib)fusionarStems(lib.tracks);
   if(lib&&((lib.albums||[]).length||(lib.tracks||[]).length)){
     var upd=Number(lib.updatedAt||0),cur=Number((D.library||{}).updatedAt||0);
     // Backend en vivo = fuente de verdad. Antes se rechazaba si el
@@ -230,6 +242,7 @@ function aplicarEspacio(d){
   quizaDespachar()}
 function aplicarAlbum(slug,album){
   if(!album||!Array.isArray(album.tracks))return;
+  fusionarStems(album.tracks);
   if(!(album.tracks.length)&&((D.albums||{})[slug]||{}).tracks&&D.albums[slug].tracks.length)return;
   D.albums=D.albums||{};D.albums[slug]=album;
   if(album.coverAlbumId!=null&&album.coverKey)

@@ -63,7 +63,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 .shareBtn{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:var(--dim);-webkit-tap-highlight-color:transparent}
 .shareBtn:active{background:var(--surface-2);color:var(--text)}
 .shareBtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
-.offDot{flex:none;width:14px;height:14px;color:#2ecc71;display:none}.offDot svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;display:block}.offDot.on{display:block}
+.offDot{flex:none;width:14px;height:14px;color:#2ecc71;display:none}.offDot svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;display:block}.offDot.on{display:block}.stemDot{flex:none;width:7px;height:7px;border-radius:50%;background:#e5484d;margin:0 1px}
 .toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);background:var(--text);color:var(--bg);font-size:13px;font-weight:600;border-radius:999px;padding:9px 16px;z-index:60;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap}
 .toast.show{opacity:1;transform:translateX(-50%)}
 .track .n{color:var(--dim);font-size:13px;font-weight:500;width:24px;flex:none;text-align:center;font-variant-numeric:tabular-nums}
@@ -377,7 +377,7 @@ body.lyrics-lock .idleCover{display:none}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="notesRoot"></div>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
-<script src="data.js?v=7"></script><script src="shim.js?v=8"></script><script src="offline.js?v=7"></script>
+<script src="data.js?v=7"></script><script src="shim.js?v=10"></script><script src="offline.js?v=9"></script>
 <script>
 // Álbum en vivo: almacén propio Vercel Blob (api/album),
 // publicado automáticamente desde el espacio Playlist de música al subir,
@@ -648,6 +648,9 @@ function trackRow(t,i,n){
   od.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>';
   b.appendChild(main);
   b.appendChild(od);
+  if(t.hasStems){const sd=document.createElement("span");sd.className="stemDot";
+    sd.title="Stems generados";sd.setAttribute("aria-label","Stems generados");
+    b.appendChild(sd)}
   if(t.id){
     const nb=document.createElement("button");nb.className="notesBtn";
     nb.dataset.notesBtn=String(t.id);

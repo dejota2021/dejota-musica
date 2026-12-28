@@ -342,7 +342,7 @@ body{letter-spacing:-.01em}
 .listBody{border-top:1px solid #2b2724;padding:4px 8px}
 .listFoot{border-top:1px solid #2b2724;padding:6px 10px}
 .track{border-bottom:1px solid rgba(255,255,255,.05);padding:11px 2px}
-.offDot{flex:none;width:14px;height:14px;color:#2ecc71;display:none}.offDot svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;display:block}.offDot.on{display:block}
+.offDot{flex:none;width:14px;height:14px;color:#2ecc71;display:none}.offDot svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;display:block}.offDot.on{display:block}.stemDot{flex:none;width:7px;height:7px;border-radius:50%;background:#e5484d;margin:0 1px}
 .track:active,.track.sel,.track.playing{background:transparent}
 .listBody .track.playing{background:transparent}
 .player{background:rgba(18,17,16,.92);border:1px solid rgba(255,255,255,.07);box-shadow:0 10px 32px rgba(0,0,0,.45);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
@@ -475,7 +475,7 @@ body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
 <div class="toast" id="toast"></div>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <input type="file" id="coverInput" accept="image/*" hidden>
-<script src="data.js?v=7"></script><script src="shim.js?v=9"></script><script src="offline.js?v=8"></script><script src="faceid.js?v=5"></script>
+<script src="data.js?v=7"></script><script src="shim.js?v=10"></script><script src="offline.js?v=9"></script><script src="faceid.js?v=5"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -949,7 +949,11 @@ window.openMix=async()=>{
   const pistaUrl=stemsBase+t.id+"-pista.m4a";
   const startAt=audio.currentTime||0;
   mixPausedPos=startAt;mixDuration=t.durationSecs||0;
-  const fetchStem=async url=>{
+  const fetchStem=async (url,part)=>{
+    /* Mix offline (28 dic 2026): voz/pista se leen de la copia guardada
+       en este equipo; con conexión se bajan de GitHub y quedan guardadas. */
+    if(window.OfflineMusic&&OfflineMusic.stemData)
+      return OfflineMusic.stemData(t,part);
     const r=await fetch(url);
     if(!r.ok)throw new Error("HTTP "+r.status);
     return r.arrayBuffer();
@@ -962,7 +966,7 @@ window.openMix=async()=>{
   try{
     const ctx=ensureMixGraph();
     if(!ctx)throw new Error("WebAudio no disponible");
-    const[vozData,pistaData]=await Promise.all([fetchStem(vozUrl),fetchStem(pistaUrl)]);
+    const[vozData,pistaData]=await Promise.all([fetchStem(vozUrl,"voz"),fetchStem(pistaUrl,"pista")]);
     [vozBuf,pistaBuf]=await Promise.all([decode(ctx,vozData),decode(ctx,pistaData)]);
   }catch(e){
     notSeparated=String(e&&e.message||"").includes("404");
@@ -1188,7 +1192,7 @@ function trackRows(tracks,albumId,showAlbum){
     <span class="n">${now?'<svg viewBox="0 0 24 24"><rect x="4" y="10" width="3" height="8" rx="1"/><rect x="10.5" y="5" width="3" height="13" rx="1"/><rect x="17" y="8" width="3" height="10" rx="1"/></svg>':i+1}</span>
     <button class="main" onclick="tapTrack('${t.id}')" onpointerdown="warmTrack('${t.id}')"><div class="tt">${esc(t.title)}${prio?`<span class="prioDot ${prio}" aria-hidden="true"></span>`:""}${vbadge(t)}</div>
     <div class="ta">${esc(t.artist||(albumById(t.albumId)||{}).artist||"")}${showAlbum&&t.albumId!=null?" · "+esc((albumById(t.albumId)||{}).title||""):""}</div></button>
-    <span class="offDot" data-off-id="${t.id}" title="Guardada sin conexión" aria-label="Guardada sin conexión"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
+    <span class="offDot" data-off-id="${t.id}" title="Guardada sin conexión" aria-label="Guardada sin conexión"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10m0 0 4-4m-4 4-4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>${t.hasStems?'<span class="stemDot" title="Stems generados" aria-label="Stems generados"></span>':""}
     ${pct!=null?`<span class="pct">Letra ${Math.round(pct)}%</span>`:""}
     <span class="d">${t.durationSecs?fmt(t.durationSecs):""}</span>
    </div>`}).join("");

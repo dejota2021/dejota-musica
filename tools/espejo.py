@@ -145,7 +145,15 @@ def main():
             covers[str(a["id"])] = cur["covers"][str(a["id"])]
 
     def track_obj(t):
-        return {"id": t["id"], "albumId": t.get("albumId"),
+        # hasStems (28 dic 2026): puntico rojo + Mix offline en gh/play.
+        # Manda el espacio si lo trae; si no, los stems ya espejados en
+        # audio/stems/ de esta repo (voz+pista) son la verdad de gh.
+        _hs = t.get("hasStems")
+        if not isinstance(_hs, bool):
+            _sd = os.path.join(BASE, "audio", "stems")
+            _hs = (os.path.exists(os.path.join(_sd, f"{t['id']}-voz.m4a"))
+                   and os.path.exists(os.path.join(_sd, f"{t['id']}-pista.m4a")))
+        return {"id": t["id"], "albumId": t.get("albumId"), "hasStems": _hs,
                 "title": t.get("title", ""), "artist": t.get("artist", ""),
                 "durationSecs": t.get("durationSecs"),
                 "sizeBytes": t.get("sizeBytes"),

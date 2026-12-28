@@ -18,7 +18,7 @@
   try { base = new URL(".", document.currentScript.src).href; } catch (e) {}
 
   if ("serviceWorker" in navigator && base) {
-    navigator.serviceWorker.register(base + "sw.js?v=9", { scope: base, updateViaCache: "none" }).then(function(r){if(r&&r.update)r.update().catch(function(){})})
+    navigator.serviceWorker.register(base + "sw.js?v=10", { scope: base, updateViaCache: "none" }).then(function(r){if(r&&r.update)r.update().catch(function(){})})
       .catch(function () {});
   }
   if (navigator.storage && navigator.storage.persist) {
@@ -75,7 +75,7 @@
       var reqs = await cache.keys();
       for (var i = 0; i < reqs.length; i++) {
         var u = new URL(reqs[i].url);
-        if (u.searchParams.get("id"))
+        if (u.searchParams.get("id") && !u.searchParams.get("part"))
           saved.add(keyOf(u.searchParams.get("id"), u.searchParams.get("v")));
       }
     } catch (e) {}
@@ -175,6 +175,7 @@
     for (var j = 0; j < reqs.length; j++) {
       var u = new URL(reqs[j].url);
       if (String(u.searchParams.get("id")) === String(t.id) &&
+          !u.searchParams.get("part") &&
           u.searchParams.get("v") !== vOf(t)) {
         await cache.delete(reqs[j]);
         saved.delete(keyOf(t.id, u.searchParams.get("v")));
@@ -207,6 +208,7 @@
 
   function queueSave(t, force) {
     if (!t || t.id == null) return;
+    queueStems(t);
     var k = keyOf(t.id, vOf(t));
     if (saved.has(k)) { clearPending(t); return; }
     markPending(t, force);
@@ -224,6 +226,112 @@
     if (lastTracks.length) prune(lastTracks);
   });
 
+
+  /* Mix offline (28 dic 2026, Dejota: «también hacer offline el mix»):
+     voz y pista bajan solas en la misma sincronización de la canción
+     (escuchada 8 s, reemplazo de versión o ya guardada) desde GitHub
+     Pages — cero audio por Vercel — y Mix las lee de esta copia sin
+     conexión. Clave por id+versión exacta: stems de una versión
+     anterior se purgan y nunca suenan bajo la nueva. */
+  var stemsSavedSet = new Set(), stemsQueued = new Set();
+  function stemKey(t, part) {
+    return new URL("api/stem?id=" + encodeURIComponent(t.id) +
+      "&v=" + encodeURIComponent(vOf(t)) + "&part=" + part,
+      base || location.href).href;
+  }
+  function stemUrl(t, part) {
+    return "https://dejota2021.github.io/dejota-musica/audio/stems/" +
+      encodeURIComponent(t.id) + "-" + part + ".m4a?v=" +
+      encodeURIComponent(vOf(t));
+  }
+  async function scanStems() {
+    try {
+      var cache = await caches.open(AUDIO_CACHE), reqs = await cache.keys();
+      stemsSavedSet.clear();
+      for (var i = 0; i < reqs.length; i++) {
+        var u = new URL(reqs[i].url);
+        if (u.searchParams.get("part"))
+          stemsSavedSet.add(keyOf(u.searchParams.get("id"),
+            u.searchParams.get("v")) + "|" + u.searchParams.get("part"));
+      }
+    } catch (e) {}
+  }
+  function stemsComplete(t) {
+    var k = keyOf(t.id, vOf(t));
+    return stemsSavedSet.has(k + "|voz") && stemsSavedSet.has(k + "|pista");
+  }
+  async function saveStem(t, part) {
+    var got = await fetchComplete(stemUrl(t, part));
+    var cache = await caches.open(AUDIO_CACHE);
+    await cache.put(stemKey(t, part), new Response(got.blob, { headers: {
+      "Content-Type": got.type,
+      "Content-Length": String(got.blob.size) } }));
+    stemsSavedSet.add(keyOf(t.id, vOf(t)) + "|" + part);
+    return got.blob;
+  }
+  /* Lee un stem: copia guardada primero (modo avión); si no está y hay
+     conexión, baja de GitHub, lo guarda y lo devuelve. 404 = aún sin
+     separar (Mix muestra «aún sin separar»). */
+  async function stemData(t, part) {
+    try {
+      var cache = await caches.open(AUDIO_CACHE);
+      var hit = await cache.match(stemKey(t, part));
+      if (hit) return hit.arrayBuffer();
+    } catch (e) {}
+    if (!navigator.onLine) throw new Error("offline");
+    var blob = await saveStem(t, part);
+    return blob.arrayBuffer();
+  }
+  var stemsBusy = false, stemsQueue = [];
+  function queueStems(t) {
+    if (!t || t.id == null || !t.hasStems) return;
+    var k = keyOf(t.id, vOf(t));
+    if (stemsComplete(t) || stemsQueued.has(k)) return;
+    stemsQueued.add(k); stemsQueue.push(t); pumpStems();
+  }
+  async function pumpStems() {
+    if (stemsBusy) return;
+    var t = stemsQueue.shift();
+    if (!t) return;
+    stemsBusy = true;
+    try {
+      if (navigator.onLine) {
+        if (!stemsSavedSet.has(keyOf(t.id, vOf(t)) + "|voz"))
+          await saveStem(t, "voz");
+        if (!stemsSavedSet.has(keyOf(t.id, vOf(t)) + "|pista"))
+          await saveStem(t, "pista");
+      }
+    } catch (e) { /* reintenta en el próximo prune/online */ }
+    stemsQueued.delete(keyOf(t.id, vOf(t)));
+    stemsBusy = false;
+    pumpStems();
+  }
+  /* Purga stems que ya no son la versión vigente o la canción salió. */
+  async function pruneStems(tracks) {
+    await scanStems();
+    try {
+      var vigente = {};
+      (tracks || []).forEach(function (t) {
+        if (t && t.id != null && t.hasStems) vigente[String(t.id)] = vOf(t);
+      });
+      var cache = await caches.open(AUDIO_CACHE), reqs = await cache.keys();
+      for (var i = 0; i < reqs.length; i++) {
+        var u = new URL(reqs[i].url);
+        if (!u.searchParams.get("part")) continue;
+        var id = String(u.searchParams.get("id"));
+        if (!(id in vigente) || u.searchParams.get("v") !== vigente[id]) {
+          await cache.delete(reqs[i]);
+          stemsSavedSet.delete(keyOf(id, u.searchParams.get("v")) + "|" +
+            u.searchParams.get("part"));
+        }
+      }
+    } catch (e) {}
+    /* Canción ya guardada offline + stems generados: bajan solos. */
+    (tracks || []).forEach(function (t) {
+      if (t && t.hasStems && saved.has(keyOf(t.id, vOf(t)))) queueStems(t);
+    });
+  }
+
   async function prune(tracks) {
     lastTracks = tracks || lastTracks;
     await scan();
@@ -238,7 +346,8 @@
       var reqs = await cache.keys();
       for (var i = 0; i < reqs.length; i++) {
         var u = new URL(reqs[i].url), id = String(u.searchParams.get("id"));
-        if (id in vigente && u.searchParams.get("v") !== vigente[id]) {
+        if (id in vigente && !u.searchParams.get("part") &&
+            u.searchParams.get("v") !== vigente[id]) {
           /* Versión nueva subida: la offline anterior se elimina ya,
              nunca suena la anterior (regla Dejota 26 dic 2026). */
           await cache.delete(reqs[i]);
@@ -269,6 +378,7 @@
       if (t) queueSave(t, x.force);
       else clearPending(x); /* ya no es la vigente: fuera de la cola */
     });
+    pruneStems(tracks);
   }
 
   async function hashPin(scope, pin) {
@@ -359,6 +469,8 @@
 
   window.OfflineMusic = {
     init: init, queueSave: queueSave, prune: prune, cacheCovers: cacheCovers,
+    stemData: stemData, queueStems: queueStems,
+    stemsSaved: function (t) { return !!t && stemsComplete(t); },
     storeVerifier: storeVerifier, checkVerifier: checkVerifier,
     canonicalUrl: canonicalUrl,
     isSaved: function (t) { return !!t && saved.has(keyOf(t.id, vOf(t))); },
