@@ -477,10 +477,24 @@ def git_sync(message):
                       check=False).stdout.strip()
         if local_tree and local_tree == remote_tree and head != remote:
             _git("reset", "--soft", "origin/main", check=False)
-        elif _git("rebase", "origin/main", check=False).returncode != 0:
-            _git("rebase", "--abort", check=False)
-            raise RuntimeError("git_sync: rebase con conflicto contra "
-                               "origin/main; repo dejado limpio sin empujar")
+        elif head and remote and _git(
+                "merge-base", "--is-ancestor", "origin/main", "HEAD",
+                check=False).returncode == 0:
+            # origin/main igual o detrás de HEAD: no hay nada que
+            # reaplicar. No rebasear igual: data.js y api/_snapshot.json
+            # recién generados están sin stagear y git rechaza cualquier
+            # rebase con el árbol sucio («cannot rebase: You have
+            # unstaged changes»), aunque sea un no-op — eso tumbó el
+            # espejo el 28 dic 2026 16:06 UTC con HEAD == origin/main y
+            # solo una nota nueva por subir.
+            pass
+        else:
+            r = _git("rebase", "origin/main", check=False)
+            if r.returncode != 0:
+                _git("rebase", "--abort", check=False)
+                raise RuntimeError(
+                    "git_sync: rebase contra origin/main falló; repo "
+                    "dejado sin empujar: " + r.stderr.strip()[:300])
     paths = ["data.js", "audio", "index.html", "espacio.html",
              "sony-camps.html", "404.html", "actividad.html", "espacio",
              "sony-camps", "2027mood", "sony", "catalogo", "3m3", "shim.js", "offline.js", "sw.js", "api", "favicon.ico", "assets",
@@ -521,10 +535,13 @@ def git_sync(message):
         print(f"git push rechazado (intento {intento + 1}): "
               f"{r.stderr.strip()[:200]}")
         _git("fetch", "origin", "main", check=False)
-        if _git("rebase", "origin/main", check=False).returncode != 0:
+        r = _git("rebase", "origin/main", check=False)
+        if r.returncode != 0:
             _git("rebase", "--abort", check=False)
-            raise RuntimeError("git_sync: rebase con conflicto contra "
-                               "origin/main; repo dejado limpio sin empujar")
+            raise RuntimeError(
+                "git_sync: rebase contra origin/main falló tras push "
+                "rechazado; repo dejado sin empujar: "
+                + r.stderr.strip()[:300])
     raise RuntimeError("git_sync: no se pudo commitear/empujar tras 3 intentos")
 
 
