@@ -512,6 +512,18 @@ def git_sync(message):
             # espejo el 28 dic 2026 16:06 UTC con HEAD == origin/main y
             # solo una nota nueva por subir.
             pass
+        elif head and remote and _git(
+                "merge-base", "--is-ancestor", "HEAD", "origin/main",
+                check=False).returncode == 0 and _git(
+                "diff", "--quiet", "origin/main",
+                check=False).returncode == 0:
+            # origin/main adelante por un commit manual vía GitHub y el
+            # árbol local ya trae exactamente ese cambio sin stagear
+            # (28 dic 2026, «Sin tarjeta Sin lista: sueltas afuera»):
+            # el rebase chocaba con «cannot rebase: You have unstaged
+            # changes» y tumbaba el espejo. Adoptar el remoto con
+            # reset --mixed: mueve HEAD e índice, no toca el árbol.
+            _git("reset", "--mixed", "origin/main", check=False)
         else:
             r = _git("rebase", "origin/main", check=False)
             if r.returncode != 0:
@@ -521,7 +533,7 @@ def git_sync(message):
                     "dejado sin empujar: " + r.stderr.strip()[:300])
     paths = ["data.js", "audio", "index.html", "espacio.html",
              "sony-camps.html", "404.html", "actividad.html", "espacio",
-             "sony-camps", "2027mood", "sony", "catalogo", "3m3", "shim.js", "offline.js", "sw.js", "api", "favicon.ico", "assets",
+             "sony-camps", "2027mood", "sony", "catalogo", "3m3", "shim.js", "offline.js", "faceid.js", "tempo-prueba.html", "sw.js", "api", "favicon.ico", "assets",
              "manifest.webmanifest", "vercel.json", "tools/espejo.py",
              "tools/ssh-proxy.py", ".github", "audio-src"]
     # Solo pathspecs que existen o están en el índice (borrados incluidos).
