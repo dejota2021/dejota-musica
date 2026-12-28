@@ -435,6 +435,10 @@ body{position:fixed;inset:0;width:100%;min-height:0}
 .lyricsPanel{height:100%;height:100dvh;overscroll-behavior:none}
 .lyrics{overscroll-behavior:contain}
 body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
+/* Listas desplegadas sin cortar (28 dic 2026): .wrap es flex de altura
+   fija y sus hijos se encogían (flex-shrink) en vez de desplazar:
+   las tarjetas de lista salían aplastadas. Hijos a tamaño natural. */
+.wrap>*{flex:none}
 </style></head><body>
 <div class="gate" id="gate">
   <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1280,11 +1284,21 @@ window.playSinLista=albumId=>{const lists=lib.playlists.filter(p=>String(p.album
   const rest=albumTracks(albumId).filter(t=>!inLists.has(String(t.id)));
   if(!rest.length)return;openListKeys.add("sin:"+String(albumId));
   setQueue(albumQueue(albumId),rest[0].id,{kind:"album",id:String(albumId)})};
+/* Autoplay entre álbumes (28 dic 2026): si iOS rechaza el play() al
+   cambiar de fuente en el ended, antes se tragaba en silencio y el
+   watchdog lo ignora en pausa: quedaba muerto. Reintentar unas veces
+   y al canplay, solo si Dejota no pausó a mano (wantPlay). */
+let wantPlay=false,playRetryTimer=0;
+function tryPlay(id,attempt){attempt=attempt||0;const p=audio.play();
+  if(p&&p.catch)p.catch(()=>{if(!wantPlay||String(currentId)!==String(id)||attempt>=6)return;
+    clearTimeout(playRetryTimer);
+    playRetryTimer=setTimeout(()=>{if(wantPlay&&String(currentId)===String(id)&&audio.paused)tryPlay(id,attempt+1)},700*(attempt+1))})}
+audio.addEventListener("canplay",()=>{if(wantPlay&&audio.paused&&!audio.ended&&currentId)tryPlay(currentId,0)});
 function playCurrent(){const id=queue[qIndex];const t=trackById(id);if(!t)return;
   if(String(id)!==String(currentId))nuevaSeleccion();
   currentId=id;{const k=listKeyForTrack(t);if(k)openListKeys.add(k)}
   const src=audioUrl(t);__blobRetryFor="";audio.dataset.fallback="";if(audio.dataset.src!==src){const at=audio.dataset.id===String(id)?audio.currentTime:0;audio.src=src;audio.dataset.id=String(id);audio.dataset.src=src;if(at)audio.addEventListener("loadedmetadata",function once(){audio.removeEventListener("loadedmetadata",once);try{audio.currentTime=Math.min(at,audio.duration||at)}catch(e){}})}
-  tmOnPlay(t);audio.play().catch(()=>{});
+  tmOnPlay(t);wantPlay=true;tryPlay(id,0);
   if(view.name==="album"&&t.albumId!=null&&String(view.id)!==String(t.albumId))view={name:"album",id:t.albumId};
   renderPlayer();render();
   if(lyricsWanted)maybeOpenLyrics(t);
@@ -1295,8 +1309,8 @@ function playCurrent(){const id=queue[qIndex];const t=trackById(id);if(!t)return
       artwork:a&&a.coverKey?[{src:coverUrl(a),sizes:"512x512",type:"image/jpeg"}]:[]});
     navigator.mediaSession.setActionHandler("previoustrack",()=>step(-1));
     navigator.mediaSession.setActionHandler("nexttrack",()=>step(1));
-    navigator.mediaSession.setActionHandler("play",()=>audio.play());
-    navigator.mediaSession.setActionHandler("pause",()=>audio.pause());}
+    navigator.mediaSession.setActionHandler("play",()=>{wantPlay=true;tryPlay(currentId,0)});
+    navigator.mediaSession.setActionHandler("pause",()=>{wantPlay=false;audio.pause()});}
   let next=trackById(queue[qIndex+1]);
   if(!next&&followAlbum){const src=chainSources();
     let i=queueSource?src.findIndex(x=>x.kind===queueSource.kind&&String(x.id)===String(queueSource.id)):-1;
@@ -1387,7 +1401,7 @@ function renderPlayer(){
 function syncLyPlay(){const b=$("#lyPlayBtn");if(b)b.innerHTML=
   `<svg viewBox="0 0 24 24">${audio.paused?'<path d="M8 5v14l11-7z"/>':'<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>'}</svg>`}
 window.togglePlay=()=>{if(!currentId){const a=sortedAlbums()[0];if(a)playAlbum(a.id);return}
-  audio.paused?audio.play():audio.pause()};
+  audio.paused?(wantPlay=true,tryPlay(currentId,0)):(wantPlay=false,audio.pause())};
 window.seekTo=v=>{if(audio.duration)audio.currentTime=v/1000*audio.duration;
   const b=$("#seek"),l=$("#lySeek");if(b){b.value=v;paintRange(b)}if(l){l.value=v;paintRange(l,true)}};
 window.step=step;
