@@ -459,7 +459,28 @@ def git_sync(message):
         _git("reset", "--soft", "origin/main")
     else:
         _git("fetch", "origin", "main", check=False)
-        _git("rebase", "origin/main", check=False)
+        # 28 dic 2026: los commits locales ya habían subido a GitHub por
+        # otra vía (mismo árbol, otro sha en origin/main); el rebase
+        # reaplicaba lo ya aplicado, chocaba en faceid.js/tempo-prueba.html
+        # y dejaba el repo a mitad de rebase, con commits imposibles por
+        # archivos sin fusionar. Si el árbol local ya es idéntico al
+        # remoto, adoptar el remoto con reset --soft (conserva el árbol
+        # de trabajo y el índice: los cambios del espejo sin commitear
+        # sobreviven). Si el rebase choca de verdad, abortarlo y fallar
+        # dejando el repo limpio, nunca seguir a commitear con conflictos.
+        local_tree = _git("rev-parse", "HEAD^{tree}",
+                          check=False).stdout.strip()
+        remote_tree = _git("rev-parse", "origin/main^{tree}",
+                           check=False).stdout.strip()
+        head = _git("rev-parse", "HEAD", check=False).stdout.strip()
+        remote = _git("rev-parse", "origin/main",
+                      check=False).stdout.strip()
+        if local_tree and local_tree == remote_tree and head != remote:
+            _git("reset", "--soft", "origin/main", check=False)
+        elif _git("rebase", "origin/main", check=False).returncode != 0:
+            _git("rebase", "--abort", check=False)
+            raise RuntimeError("git_sync: rebase con conflicto contra "
+                               "origin/main; repo dejado limpio sin empujar")
     paths = ["data.js", "audio", "index.html", "espacio.html",
              "sony-camps.html", "404.html", "actividad.html", "espacio",
              "sony-camps", "2027mood", "sony", "catalogo", "3m3", "shim.js", "offline.js", "sw.js", "api", "favicon.ico", "assets",
