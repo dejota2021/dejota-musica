@@ -207,16 +207,8 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .lyCoverBtn img,.lyCoverBtn .ph{display:block}
 .tempoChip{flex:none;min-height:28px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums;background:none;font-family:inherit;cursor:pointer}
 .tempoChip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.tempoVal{flex:none;min-height:28px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;background:none;border:0;font-family:inherit;cursor:pointer}
-.tempoVal.on{color:var(--accent)}
 .mixBtn{flex:none;min-height:28px;padding:2px 12px;border:1px solid var(--accent);border-radius:999px;font-size:12px;font-weight:800;color:var(--accent);background:none;font-family:inherit;cursor:pointer}
-.lyTempoRow{display:flex;align-items:center;gap:8px;padding:6px 2px 0;font-size:12px;color:rgba(255,255,255,.7)}
-.lyTempoRow .tLab{font-weight:800;color:#fff;flex:none}
-.lyTempoRow input[type=range]{min-width:0;background:rgba(255,255,255,.3)}
-.lyTempoRow input[type=range]::-webkit-slider-thumb{width:16px;height:16px;background:#fff}
-.lyTempoRow input[type=range]::-moz-range-thumb{width:16px;height:16px;background:#fff}
-.lyTempoRow .tempoVal{color:#fff}
-.lyTempoRow .tempoVal.on{color:var(--accent)}
+.lyTempoRow{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 2px 0}
 .mixPanel{position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto}
 .mixCol{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
 .mixTop{display:flex;align-items:center;gap:10px}
@@ -532,17 +524,12 @@ function paintTempo(){
   const s=syncTempoTrack();
   const target=s.target==null?BPM_MIN:s.target;
   const pct=(target-BPM_MIN)/(BPM_MAX-BPM_MIN)*100;
-  [["#tempoRange",false],["#lyTempoRange",true]].forEach(([sel,light])=>{
-    const el=q$(sel);if(!el)return;
+  const el=q$("#tempoRange");
+  if(el){
     el.disabled=s.original==null;
     if(document.activeElement!==el)el.value=target;
-    el.style.background=`linear-gradient(90deg,${light?"#fff":"var(--accent)"} ${pct}%,${light?"rgba(255,255,255,.3)":"var(--border)"} ${pct}%)`;
-  });
-  document.querySelectorAll(".tempoVal").forEach(el=>{
-    el.textContent=s.original!=null&&s.target!=null
-      ?s.original+" \u2192 "+s.target+" BPM":"Analizando BPM\u2026";
-    el.classList.toggle("on",s.target!=null&&s.target!==s.original);
-  });
+    el.style.background=`linear-gradient(90deg,var(--accent) ${pct}%,var(--border) ${pct}%)`;
+  }
   document.querySelectorAll(".tempoChip").forEach(el=>{
     const bpm=s.original==null?null:clampBpm(s.original+Number(el.dataset.delta||0));
     el.classList.toggle("on",bpm!=null&&s.target===bpm);
@@ -1356,9 +1343,6 @@ function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||
      <button class="stroke ${repeat?"on":""}" onclick="repeat=!repeat;if(repeat)followAlbum=false;this.classList.toggle('on',repeat);renderPlayer()" aria-label="Repetir"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M7 22l-3-3 3-3M20 5H8a4 4 0 0 0-4 4v1M4 19h12a4 4 0 0 0 4-4v-1"/></svg></button>
     </div><!-- tempo-mix:lyrow:inicio -->
     <div class="lyTempoRow">
-     <span class="tLab">Tempo</span>
-     <input type="range" id="lyTempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
-     <button class="tempoVal" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">BPM</button>
      <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
      <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
     </div>

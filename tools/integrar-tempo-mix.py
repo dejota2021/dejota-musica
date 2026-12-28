@@ -34,6 +34,9 @@ Reglas que no cambian (27 dic 2026):
   tempo vive ahí; la página del reproductor ya no lleva bloque de
   tempo y en la letra tocar la foto del álbum lleva directo a los
   controles Reproductor/Mix/Bpm. Sin visualizador de cola.
+- En la letra, solo versión Gh (28 dic 2026, Dejota): sin texto ni
+  barra de tempo ni «130 → 130 BPM»; en su lugar, botones Mix y
+  Bpm centrados. El tempo se cambia solo en el panel Bpm.
 - Separación 100% manual, canción por canción, desde el espacio
   MUSICA; aquí nunca se separa nada solo.
 - Stems y audio SIEMPRE desde GitHub Pages / R2, nunca Vercel
@@ -67,16 +70,8 @@ CSS_COMMON = r"""
 .lyCoverBtn img,.lyCoverBtn .ph{display:block}
 .tempoChip{flex:none;min-height:28px;padding:2px 8px;border:1px solid var(--border);border-radius:999px;font-size:11px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums;background:none;font-family:inherit;cursor:pointer}
 .tempoChip.on{background:var(--accent);border-color:var(--accent);color:#fff}
-.tempoVal{flex:none;min-height:28px;padding:2px 8px;border-radius:999px;font-size:13px;font-weight:800;color:var(--text);font-variant-numeric:tabular-nums;background:none;border:0;font-family:inherit;cursor:pointer}
-.tempoVal.on{color:var(--accent)}
 .mixBtn{flex:none;min-height:28px;padding:2px 12px;border:1px solid var(--accent);border-radius:999px;font-size:12px;font-weight:800;color:var(--accent);background:none;font-family:inherit;cursor:pointer}
-.lyTempoRow{display:flex;align-items:center;gap:8px;padding:6px 2px 0;font-size:12px;color:rgba(255,255,255,.7)}
-.lyTempoRow .tLab{font-weight:800;color:#fff;flex:none}
-.lyTempoRow input[type=range]{min-width:0;background:rgba(255,255,255,.3)}
-.lyTempoRow input[type=range]::-webkit-slider-thumb{width:16px;height:16px;background:#fff}
-.lyTempoRow input[type=range]::-moz-range-thumb{width:16px;height:16px;background:#fff}
-.lyTempoRow .tempoVal{color:#fff}
-.lyTempoRow .tempoVal.on{color:var(--accent)}
+.lyTempoRow{display:flex;align-items:center;justify-content:center;gap:8px;padding:6px 2px 0}
 .mixPanel{position:fixed;inset:0;z-index:46;background:var(--bg);overflow-y:auto}
 .mixCol{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom))}
 .mixTop{display:flex;align-items:center;gap:10px}
@@ -187,17 +182,12 @@ function paintTempo(){
   const s=syncTempoTrack();
   const target=s.target==null?BPM_MIN:s.target;
   const pct=(target-BPM_MIN)/(BPM_MAX-BPM_MIN)*100;
-  [["#tempoRange",false],["#lyTempoRange",true]].forEach(([sel,light])=>{
-    const el=q$(sel);if(!el)return;
+  const el=q$("#tempoRange");
+  if(el){
     el.disabled=s.original==null;
     if(document.activeElement!==el)el.value=target;
-    el.style.background=`linear-gradient(90deg,${light?"#fff":"var(--accent)"} ${pct}%,${light?"rgba(255,255,255,.3)":"var(--border)"} ${pct}%)`;
-  });
-  document.querySelectorAll(".tempoVal").forEach(el=>{
-    el.textContent=s.original!=null&&s.target!=null
-      ?s.original+" \u2192 "+s.target+" BPM":"Analizando BPM\u2026";
-    el.classList.toggle("on",s.target!=null&&s.target!==s.original);
-  });
+    el.style.background=`linear-gradient(90deg,var(--accent) ${pct}%,var(--border) ${pct}%)`;
+  }
   document.querySelectorAll(".tempoChip").forEach(el=>{
     const bpm=s.original==null?null:clampBpm(s.original+Number(el.dataset.delta||0));
     el.classList.toggle("on",bpm!=null&&s.target===bpm);
@@ -611,11 +601,10 @@ TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
    ${t?mainNotesHtml(t):""}
 <!-- tempo-mix:row:fin -->"""
 
+# Fila de la letra (28 dic 2026, Dejota, solo versión Gh): sin texto
+# ni barra de tempo ni BPM; solo Mix y Bpm centrados.
 LY_TEMPO_ROW = """<!-- tempo-mix:lyrow:inicio -->
     <div class="lyTempoRow">
-     <span class="tLab">Tempo</span>
-     <input type="range" id="lyTempoRange" min="40" max="180" step="1" value="40" oninput="setTempoBpm(this.value)" aria-label="Tempo en BPM sin cambiar el tono (pitch)">
-     <button class="tempoVal" onclick="tempoOriginal()" aria-label="Volver al tempo original en BPM">BPM</button>
      <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
      <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
     </div>
@@ -673,7 +662,7 @@ def integrate_internal(path: Path) -> None:
                "  paintRange($(\"#seek\"));paintTempo();syncLyPlay();", path)
     s = edit_once(s, 'paintRange($("#seek"));syncLyPlay();',
                   'paintRange($("#seek"));paintTempo();syncLyPlay();', path)
-    # Fila de tempo + Mix en la pantalla de letra
+    # Botones Mix y Bpm centrados en la pantalla de letra (sin barra de tempo)
     s = upsert(s, "<!-- tempo-mix:lyrow:inicio -->", "<!-- tempo-mix:lyrow:fin -->",
                LY_TEMPO_ROW,
                "    </div></div></div>`;\n"
