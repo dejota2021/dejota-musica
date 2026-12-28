@@ -439,15 +439,18 @@ body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
    fija y sus hijos se encogían (flex-shrink) en vez de desplazar:
    las tarjetas de lista salían aplastadas. Hijos a tamaño natural. */
 .wrap>*{flex:none}
-/* Puerta PIN compacta minimalista (28 dic 2026): sin espacios vacíos. */
-.gateCard{width:min(78vw,264px);min-height:0;gap:14px;padding:24px 26px 20px;border-radius:20px}
-.pinWrap{gap:12px}
-.gate .pinTitle{font-size:15px}
-.pinBoxes{gap:14px}
-.pinDot{width:32px;height:32px}
-.gate .pinCapture{width:190px;height:48px;bottom:-6px}
-.gateLock{width:30px;height:24px;min-height:24px}
-@media(max-width:380px){.gateCard{padding:22px 22px 18px}.pinDot{width:30px;height:30px}.pinBoxes{gap:12px}}
+/* Puerta PIN aún más pequeña (28 dic 2026, Dejota: «Pequeño más
+   pequeño eliminar candado en su lugar icono de Face ID»): sin
+   candado; el botoncito rojo Face ID/huella va en su lugar, bajo
+   los puntos (faceid.js lo inserta tras .pinWrap). El PIN entra
+   solo al completar los 4 dígitos. */
+.gateCard{width:min(70vw,224px);min-height:0;gap:10px;padding:18px 20px 16px;border-radius:18px}
+.pinWrap{gap:10px}
+.gate .pinTitle{font-size:13px}
+.pinBoxes{gap:12px}
+.pinDot{width:28px;height:28px}
+.gate .pinCapture{width:170px;height:44px;bottom:-6px}
+@media(max-width:380px){.gateCard{padding:16px 18px 14px}.pinDot{width:27px;height:27px}.pinBoxes{gap:11px}}
 </style></head><body>
 <div class="gate" id="gate">
   <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -458,7 +461,6 @@ body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
       <input id="codeInput" class="pinCapture" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="PIN de 4 dígitos">
     </div>
     <div class="err" id="gateErr"></div>
-    <button class="gateLock" type="submit" aria-label="Entrar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg></button>
   </form>
 </div>
 <main class="wrap" id="main" hidden></main>
@@ -472,7 +474,7 @@ body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
 <div class="toast" id="toast"></div>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <input type="file" id="coverInput" accept="image/*" hidden>
-<script src="data.js?v=7"></script><script src="shim.js?v=9"></script><script src="offline.js?v=8"></script><script src="faceid.js?v=4"></script>
+<script src="data.js?v=7"></script><script src="shim.js?v=9"></script><script src="offline.js?v=8"></script><script src="faceid.js?v=5"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

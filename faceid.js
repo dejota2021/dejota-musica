@@ -99,8 +99,8 @@
       ".faceSheet .row{display:flex;gap:10px}" +
       ".faceSheet .ok{flex:1;min-height:50px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#111;font:inherit;font-weight:800;cursor:pointer}" +
       ".faceSheet .no{flex:1;min-height:50px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.18);color:var(--text);font:inherit;font-weight:700;cursor:pointer}" +
-      ".faceMini{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:14px auto 2px;border:0;border-radius:50%;background:#e10600;color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(225,6,0,.35)}" +
-      ".faceMini svg{width:22px;height:22px}" +
+      ".faceMini{display:flex;align-items:center;justify-content:center;width:38px;height:38px;margin:0 auto;border:0;border-radius:50%;background:#e10600;color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(225,6,0,.35)}" +
+      ".faceMini svg{width:20px;height:20px}" +
       ".faceMini:active{transform:scale(.94)}";
     document.head.appendChild(s);
   }
@@ -173,7 +173,10 @@
     b.setAttribute("aria-label", "Entrar con " + label());
     b.innerHTML = icon();
     b.addEventListener("click", unlock);
-    form.appendChild(b);
+    /* En el lugar del candado (28 dic 2026): justo bajo los puntos. */
+    var wrap = form.querySelector(".pinWrap");
+    if (wrap && wrap.nextSibling) form.insertBefore(b, wrap.nextSibling);
+    else form.appendChild(b);
   }
   function autoUnlock() {
     if (!record()) return;
