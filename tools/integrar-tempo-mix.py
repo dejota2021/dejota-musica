@@ -139,14 +139,70 @@ JS_CORE = r"""
    Integrado en toda la web el 27 dic 2026 (antes solo tempo-prueba). */
 const q$=s=>document.querySelector(s);
 const BPM_MIN=40,BPM_MAX=180;
-const BPM_FALLBACK={"10-6370560":103,"12-6370560":97,"13-6370560":104,"14-6370560":119,"15-6370560":100,"16-7040640":120,"17-4800000":136,"18-5637120":109,"19-5297280":116,"20-4481280":88,"21-5290560":98,"24-5680320":120,"26-6857280":98,"27-4464960":92,"28-4693440":90,"30-8079360":100,"32-5853381":107,"33-6328320":130,"34-4800000":92,"36-7079965":107,"38-6268800":85,"41-3498388":112,"42-2304009":100,"43-2690183":154,"44-1455846":110};
+const BPM_FALLBACK={"10-6370560":103,"12-6370560":97,"13-6370560":104,"14-6370560":119,"15-6370560":100,"16-7040640":120,"17-4800000":136,"18-5637120":109,"19-5297280":116,"20-4481280":88,"21-5290560":98,"24-5680320":120,"26-6857280":98,"27-4464960":92,"28-4693440":90,"30-8079360":100,"32-5853381":107,"33-6328320":130,"34-4800000":92,"36-7079965":107,"38-6268800":85,"41-3498388":112,"42-2304009":100,"43-2690183":154,"44-1455846":110,"45-2802942":90};
 function clampBpm(v){v=Math.round(Number(v));return isFinite(v)?Math.min(BPM_MAX,Math.max(BPM_MIN,v)):BPM_MIN}
 function originalBpm(t){
   if(!t)return null;
   if(t.bpm!=null&&isFinite(t.bpm)&&t.bpm>=BPM_MIN&&t.bpm<=BPM_MAX)return clampBpm(t.bpm);
   const fb=BPM_FALLBACK[t.id+"-"+t.sizeBytes];
-  return fb?clampBpm(fb):null;
+  if(fb)return clampBpm(fb);
+  const cached=bpmCache()[t.id+"-"+t.sizeBytes];
+  return cached?clampBpm(cached):null;
 }
+/* BPM que aun no llega del espacio (28 dic 2026: «NOS VEMOS REFF
+   NAOBTZ 1.0» quedaba en «Analizando BPM» pa siempre porque la web
+   solo esperaba t.bpm y no analizaba nada): se analiza en el equipo
+   una sola vez —envolvente de energia + autocorrelacion 40-180,
+   validado contra el catalogo conocido (+-1 BPM)— y queda en cache
+   local por id+tamano. Si falla, el PIN/tempo no se rompe: reintenta
+   al minuto y el resto sigue igual. */
+const BPM_CACHE_KEY="bpmCacheV1";
+function bpmCache(){try{return JSON.parse(localStorage.getItem(BPM_CACHE_KEY)||"{}")}catch(e){return{}}}
+const bpmAnalyzing={};
+function analyzeBpmClient(t){
+  if(!t||originalBpm(t)!=null)return;
+  const key=t.id+"-"+t.sizeBytes,now=Date.now();
+  if(bpmAnalyzing[key]&&now-bpmAnalyzing[key]<60000)return;
+  bpmAnalyzing[key]=now;
+  const url=window.__audioSrc?window.__audioSrc(t):null;
+  if(!url)return;
+  fetch(url,{priority:"low"}).then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()})
+  .then(buf=>{
+    const AC=window.OfflineAudioContext||window.webkitOfflineAudioContext;
+    const ctx=AC?new AC(1,22050*100,22050):new (window.AudioContext||window.webkitAudioContext)();
+    return ctx.decodeAudioData(buf);
+  }).then(ab=>{
+    const sr=ab.sampleRate,ch=ab.getChannelData(0);
+    const y=ch.subarray(Math.min(ch.length,sr*5),Math.min(ch.length,sr*95));
+    const hop=512,n=Math.floor(y.length/hop);
+    if(n<200)throw new Error("corto");
+    const env=new Float64Array(n);
+    for(let i=0;i<n;i++){let s=0;for(let j=0;j<hop;j++){const v=y[i*hop+j];s+=v*v}env[i]=Math.sqrt(s/hop)}
+    const onset=new Float64Array(n-1);let mean=0;
+    for(let i=0;i<n-1;i++){onset[i]=Math.max(0,Math.log(env[i+1]+1e-4)-Math.log(env[i]+1e-4));mean+=onset[i]}
+    mean/=(n-1);for(let i=0;i<n-1;i++)onset[i]-=mean;
+    const fps=sr/hop,cache={};
+    const rawAt=b=>{const lag=60/b*fps,lo=Math.floor(lag),fr=lag-lo;
+      const at=L=>{let s=0;for(let i=0;i+L<onset.length;i++)s+=onset[i]*onset[i+L];return s};
+      if(cache[lo]==null)cache[lo]=at(lo);
+      if(cache[lo+1]==null)cache[lo+1]=at(lo+1);
+      return cache[lo]*(1-fr)+cache[lo+1]*fr};
+    let best=null;
+    for(let b=BPM_MIN;b<=BPM_MAX;b++){
+      const v=rawAt(b),prior=Math.exp(-0.5*Math.pow(Math.log2(b/105)/0.9,2));
+      const score=v*prior;
+      if(!best||score>best.score)best={b:b,v:v,score:score};
+    }
+    /* Medio tiempo tipico del genero: si el doble tambien pulsa, es el doble. */
+    const bpm=clampBpm(best.b<75&&rawAt(best.b*2)>=0.35*best.v?best.b*2:best.b);
+    const c=bpmCache();c[key]=bpm;
+    try{localStorage.setItem(BPM_CACHE_KEY,JSON.stringify(c))}catch(e){}
+    delete bpmAnalyzing[key];
+    const s=syncTempoTrack();
+    if(s.track&&String(s.track.id)===String(t.id)){tempoBpm=bpm;applyTempo();paintTempo()}
+  }).catch(()=>{/* queda «Analizando» y reintenta al minuto */});
+}
+
 let tempoBpm=null,tempoTrackId=null;
 function syncTempoTrack(){
   const t=tmTrack();
@@ -180,6 +236,7 @@ function applyTempo(){applyTempoTo(audio);
      (Dejota, 27 dic 2026). */}
 function paintTempo(){
   const s=syncTempoTrack();
+  if(s.original==null&&s.track)analyzeBpmClient(s.track);
   const target=s.target==null?BPM_MIN:s.target;
   const pct=(target-BPM_MIN)/(BPM_MAX-BPM_MIN)*100;
   const el=q$("#tempoRange");
