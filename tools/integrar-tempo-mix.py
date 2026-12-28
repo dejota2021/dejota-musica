@@ -651,11 +651,11 @@ applyTempo();
 # página, fuera de los bloques tempo-mix.
 TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
-    ${t?notesBtnHtml(t):""}
+    ${t?notesBtnHtml(t)+notesEyeBtnHtml():""}
     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
     <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
    </div>
-   ${t?mainNotesHtml(t):""}
+   ${t&&notasVisibles?mainNotesHtml(t):""}
 <!-- tempo-mix:row:fin -->"""
 
 # Fila de la letra (28 dic 2026, Dejota, solo versión Gh): sin texto
