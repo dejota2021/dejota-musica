@@ -8,9 +8,11 @@
    cifrado en este equipo con una llave que solo el passkey puede
    derivar (extensión PRF). Después entra automático: al cargar se dispara cara/huella sin
    preguntar (28 dic 2026, Dejota: «entrar automático con id NO
-   PREGUNTar» y quitar la opción de quitarlo del equipo); eso
-   descifra el PIN y entra por la misma puerta de siempre. El
-   botón queda solo como reintento si el automático falla. Si no lo reconoce
+   PREGUNTar», quitar la opción de quitarlo del equipo y «Mostrar
+   boton rojo más pequeño minimalista que solo te ha el iconito»);
+   eso descifra el PIN y entra por la misma puerta de siempre,
+   con solo un botoncito rojo circular con el iconito, sin texto.
+   Si no lo reconoce
    o cancela, la puerta PIN queda intacta: pide clave.
    Solo en la principal/interna (index, espacio, 404, tempo-prueba);
    los enlaces de álbum que se comparten siguen nombre+PIN.
@@ -91,15 +93,15 @@
   function styles() {
     var s = document.createElement("style");
     s.textContent =
-      ".faceBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:var(--text);font:inherit;font-weight:700;font-size:15px;cursor:pointer}" +
-      ".faceBtn:active{background:rgba(255,255,255,.13)}" +
-      ".faceBtn svg{color:#ffe4ba}" +
       ".faceSheet{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:22px;background:var(--surface-2,#1f1c1a);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.6)}" +
       ".faceSheet h2{font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px}" +
       ".faceSheet h2 svg{color:#ffe4ba}" +
       ".faceSheet .row{display:flex;gap:10px}" +
-      ".faceSheet .ok{flex:1;min-height:50px;border:0;border-radius:999px;background:var(--accent,#e10600);color:#fff;font:inherit;font-weight:800;cursor:pointer}" +
-      ".faceSheet .no{flex:1;min-height:50px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.18);color:var(--text);font:inherit;font-weight:700;cursor:pointer}";
+      ".faceSheet .ok{flex:1;min-height:50px;border:0;border-radius:999px;background:rgba(255,255,255,.92);color:#111;font:inherit;font-weight:800;cursor:pointer}" +
+      ".faceSheet .no{flex:1;min-height:50px;border-radius:999px;background:transparent;border:1px solid rgba(255,255,255,.18);color:var(--text);font:inherit;font-weight:700;cursor:pointer}" +
+      ".faceMini{display:flex;align-items:center;justify-content:center;width:44px;height:44px;margin:14px auto 2px;border:0;border-radius:50%;background:#e10600;color:#fff;cursor:pointer;box-shadow:0 6px 18px rgba(225,6,0,.35)}" +
+      ".faceMini svg{width:22px;height:22px}" +
+      ".faceMini:active{transform:scale(.94)}";
     document.head.appendChild(s);
   }
 
@@ -110,10 +112,9 @@
 
   /* Desbloqueo: cara/huella -> PIN descifrado -> misma puerta de siempre.
      Si no es él, WebAuthn no entrega nada y el PIN sigue ahí. */
-  function unlock(btn, auto) {
+  function unlock() {
     var rec = record();
-    if (!rec || (btn && btn.disabled)) return;
-    if (btn) btn.disabled = true;
+    if (!rec) return;
     var opts = {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       allowCredentials: [{ type: "public-key", id: unb64(rec.credId) }],
@@ -150,35 +151,37 @@
         if (err && err.textContent) {
           clearInterval(iv);
           try { localStorage.removeItem(KEY); } catch (e) {}
-          var b = document.querySelector(".faceBtn");
-          if (b) b.remove();
           gateErr("Entra con tu PIN y activa " + label() + " de nuevo");
         } else if (tries > 40) clearInterval(iv);
       }, 250);
     }).catch(function () {
-      /* Automático que falla o se cancela: PIN intacto, sin ruido;
-         el botón queda pa reintentar con un toque. */
-      if (!auto) gateErr("No se reconoció. Entra con tu PIN");
-    }).then(function () { if (btn) btn.disabled = false; });
+      /* Automático que falla o se cancela: PIN intacto, sin aviso
+         rojo ni ruido; entra con su PIN y ya. */
+    });
   }
 
-  function paintGateButton() {
-    if (!record() || document.querySelector(".faceBtn")) return;
+  /* Botoncito rojo minimalista, solo el iconito sin texto, como
+     reintento manual. El automático sigue: si ya está activado en
+     este equipo, cara/huella se dispara sola al cargar. */
+  function mountMini() {
+    if (!record() || document.querySelector(".faceMini")) return;
     var form = document.querySelector("#gateForm");
     if (!form) return;
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "faceMini";
+    b.setAttribute("aria-label", "Entrar con " + label());
+    b.innerHTML = icon();
+    b.addEventListener("click", unlock);
+    form.appendChild(b);
+  }
+  function autoUnlock() {
+    if (!record()) return;
     platformOk().then(function (ok) {
-      if (!ok || document.querySelector(".faceBtn")) return;
-      var btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "faceBtn";
-      btn.innerHTML = icon() + "<span>Entrar con " + label() + "</span>";
-      btn.setAttribute("aria-label", "Entrar con " + label());
-      btn.addEventListener("click", function () { unlock(btn); });
-      form.appendChild(btn);
-      /* Automático sin preguntar: si ya está activado en este
-         equipo, cara/huella se dispara sola al cargar. */
+      if (!ok) return;
+      mountMini();
       var gate = document.querySelector("#gate");
-      if (!gate || !gate.hidden) unlock(btn, true);
+      if (!gate || !gate.hidden) unlock();
     });
   }
 
@@ -281,7 +284,7 @@
   function init() {
     if (!supported()) return;
     styles();
-    paintGateButton();
+    autoUnlock();
     var form = document.querySelector("#gateForm");
     if (form) form.addEventListener("submit", function () {
       var input = document.querySelector("#codeInput");
