@@ -681,13 +681,14 @@ function renderList(){
   if(!LISTS.length){const card=document.createElement("div");card.className="listCard";
     TRACKS.forEach((t,i)=>card.appendChild(trackRow(t,i,i+1)));list.appendChild(card);paintOfflineDots();return}
   // Listas reveladas dentro del álbum, sin lista total duplicada: cada
-  // canción vive en su lista y las demás en «Sin lista». TRACKS ya viene
+  // canción vive en su lista y las demás quedan sueltas y visibles
+  // afuera, sin tarjeta «Sin lista» (28 dic 2026). TRACKS ya viene
   // en orden de cola (lista tras lista), así al terminar una lista la
   // reproducción continúa sola con la siguiente.
   const byId={};TRACKS.forEach((t,i)=>{if(t.id)byId[String(t.id)]=i});
   const shown=new Set();
   const section=(title,indices,key)=>{
-    if(!indices.length&&key!=="sin")return;
+    if(!indices.length)return;
     const card=document.createElement("div");
     card.className="listCard"+(openSectionKeys.has(key)?"":" closed");
     const head=document.createElement("div");head.className="listHead";
@@ -710,7 +711,9 @@ function renderList(){
       .filter(i=>i!=null&&!shown.has(i));
     section(l.title||"Lista",indices,"list:"+String(l.id));
   }
-  section("Sin lista",TRACKS.map((t,i)=>i).filter(i=>!shown.has(i)),"sin");
+  const loose=TRACKS.map((t,i)=>i).filter(i=>!shown.has(i));
+  if(loose.length){const card=document.createElement("div");card.className="listCard";
+    loose.forEach((i,k)=>card.appendChild(trackRow(TRACKS[i],i,k+1)));list.appendChild(card)}
   paintOfflineDots();
 }
 function paintOfflineDots(){
@@ -795,7 +798,7 @@ async function loadAlbum(){
       .map(l=>({id:l.id,title:l.title||"Lista",
         trackIds:(Array.isArray(l.trackIds)?l.trackIds:[]).map(String)}))
       .filter(l=>l.trackIds.length);
-    // Cola de reproducción = listas reveladas en orden + «Sin lista» al
+    // Cola de reproducción = listas reveladas en orden + sueltas al
     // final: reproducir desde una lista sigue en ella y al terminar
     // continúa con la siguiente lista del álbum.
     if(LISTS.length){
