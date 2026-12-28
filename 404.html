@@ -423,6 +423,19 @@ input,select,textarea{border-color:transparent;background:var(--surface)}
 #playBtn{width:42px;height:42px;min-height:42px}
 .player img,.player .ph,.idleCover{width:36px;height:36px}
 .pRow{gap:6px;padding:6px 8px}.wrap{padding-left:14px;padding-right:14px}}
+
+/* Barra inferior fija de verdad + sin lista tras la letra (28 dic 2026,
+   Dejota: «No mover barra de la parte inferior», «No mostrar lista al
+   final»). App-shell: la página no desplaza, solo la lista (#main);
+   así iOS no mueve la barra al mostrar/ocultar su toolbar. */
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;width:100%;min-height:0}
+.wrap{height:100%;height:100dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none}
+.wrap::-webkit-scrollbar{display:none}
+.player{transform:translateZ(0);will-change:transform;backdrop-filter:none;-webkit-backdrop-filter:none;background:#161413}
+.lyricsPanel{height:100%;height:100dvh;overscroll-behavior:none}
+.lyrics{overscroll-behavior:contain}
+body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
 </style></head><body>
 <div class="gate" id="gate">
   <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -1381,9 +1394,9 @@ window.seekTo=v=>{if(audio.duration)audio.currentTime=v/1000*audio.duration;
 window.step=step;
 /* ---------- letra ---------- */
 function maybeOpenLyrics(t){const ly=t&&lyricOf(t.id);
-  if(ly&&(ly.lines||[]).length)openLyrics();else $("#lyricsPanel").hidden=true}
+  if(ly&&(ly.lines||[]).length)openLyrics();else{$("#lyricsPanel").hidden=true;document.body.classList.remove("lyrics-open")}}
 function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||!ly||!(ly.lines||[]).length)return;
-  const a=albumById(t.albumId),p=$("#lyricsPanel");p.hidden=false;
+  const a=albumById(t.albumId),p=$("#lyricsPanel");p.hidden=false;document.body.classList.add("lyrics-open");
   p.innerHTML=`<div class="lyricsBg">${a&&a.coverKey?`<img src="${coverUrl(a)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(t.title)}"></div>`}</div><div class="lyricsShade"></div>
    <div class="lyricsCol">
    <div class="lyricsTop">
@@ -1412,7 +1425,7 @@ function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||
     </div>
 <!-- tempo-mix:lyrow:fin --></div></div>`;
   paintRange($("#lySeek"),true);paintTempo();syncLyPlay();syncLyric(true)}
-window.closeLyrics=()=>{lyricsWanted=false;$("#lyricsPanel").hidden=true};
+window.closeLyrics=()=>{lyricsWanted=false;$("#lyricsPanel").hidden=true;document.body.classList.remove("lyrics-open")};
 function syncLyric(force){const p=$("#lyricsPanel");if(p.hidden)return;
   const ly=lyricOf(currentId);if(!ly)return;const now=audio.currentTime+0.08;
   let idx=-1;ly.lines.forEach((l,i)=>{if(now>=l.t)idx=i});
