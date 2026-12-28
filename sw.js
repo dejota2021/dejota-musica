@@ -5,12 +5,12 @@
      escucharla; los rangos se recortan de esa copia (seek y avance
      sin conexión). Si no está guardada, el respaldo va directo a
      GitHub/CDN: cero bytes de audio por Vercel. */
-var SHELL = "mood-shell-v7"; // v7: tempo+Mix en toda la web (27 dic 2026)
+var SHELL = "mood-shell-v8"; // v8: Face ID / Touch ID en la puerta (28 dic 2026)
 var DATA = "mood-data-v6";
 var AUDIO = "mood-audio-v1"; // no renombrar: aquí vive la música guardada
 var SCOPE = self.registration.scope;
 var SHELL_URLS = ["", "index.html", "espacio.html", "sony-camps.html",
-  "404.html", "data.js", "shim.js", "offline.js", "manifest.webmanifest",
+  "404.html", "data.js", "shim.js", "offline.js", "faceid.js", "manifest.webmanifest",
   "favicon.ico", "assets/portada.jpg", "assets/favicon-32.png",
   "assets/apple-touch-icon.png", "assets/icon-192.png",
   "assets/icon-512.png"].map(function (p) { return new URL(p, SCOPE).href; });
