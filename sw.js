@@ -5,7 +5,7 @@
      escucharla; los rangos se recortan de esa copia (seek y avance
      sin conexión). Si no está guardada, el respaldo va directo a
      GitHub/CDN: cero bytes de audio por Vercel. */
-var SHELL = "mood-shell-v12"; // v12: ojo mostrar/ocultar anotaciones, ocultas por defecto (28 dic 2026)
+var SHELL = "mood-shell-v13"; // v13: sin Aleatorio ni Playlists, buscador arriba (28 dic 2026)
 var DATA = "mood-data-v6";
 var AUDIO = "mood-audio-v1"; // no renombrar: aquí vive la música guardada
 var SCOPE = self.registration.scope;
