@@ -5,7 +5,7 @@
      escucharla; los rangos se recortan de esa copia (seek y avance
      sin conexión). Si no está guardada, el respaldo va directo a
      GitHub/CDN: cero bytes de audio por Vercel. */
-var SHELL = "mood-shell-v8"; // v8: Face ID / Touch ID en la puerta (28 dic 2026)
+var SHELL = "mood-shell-v9"; // v9: Face ID automático sin preguntar, sin opción de quitarlo (28 dic 2026)
 var DATA = "mood-data-v6";
 var AUDIO = "mood-audio-v1"; // no renombrar: aquí vive la música guardada
 var SCOPE = self.registration.scope;

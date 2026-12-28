@@ -6,8 +6,11 @@
    la cara/huella nunca sale del teléfono o del Mac y la web no guarda
    ninguna foto. Primera vez: entra con su PIN y activa; el PIN queda
    cifrado en este equipo con una llave que solo el passkey puede
-   derivar (extensión PRF). Después, un toque + cara/huella descifra
-   el PIN y entra por la misma puerta de siempre. Si no lo reconoce
+   derivar (extensión PRF). Después entra automático: al cargar se dispara cara/huella sin
+   preguntar (28 dic 2026, Dejota: «entrar automático con id NO
+   PREGUNTar» y quitar la opción de quitarlo del equipo); eso
+   descifra el PIN y entra por la misma puerta de siempre. El
+   botón queda solo como reintento si el automático falla. Si no lo reconoce
    o cancela, la puerta PIN queda intacta: pide clave.
    Solo en la principal/interna (index, espacio, 404, tempo-prueba);
    los enlaces de álbum que se comparten siguen nombre+PIN.
@@ -91,7 +94,6 @@
       ".faceBtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.18);color:var(--text);font:inherit;font-weight:700;font-size:15px;cursor:pointer}" +
       ".faceBtn:active{background:rgba(255,255,255,.13)}" +
       ".faceBtn svg{color:#ffe4ba}" +
-      ".faceQuit{align-self:center;background:none;border:0;color:var(--dim);font:inherit;font-size:12px;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}" +
       ".faceSheet{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:90;max-width:420px;margin:0 auto;display:flex;flex-direction:column;gap:12px;padding:20px;border-radius:22px;background:var(--surface-2,#1f1c1a);border:1px solid rgba(255,255,255,.14);box-shadow:0 24px 60px rgba(0,0,0,.6)}" +
       ".faceSheet h2{font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px}" +
       ".faceSheet h2 svg{color:#ffe4ba}" +
@@ -108,10 +110,10 @@
 
   /* Desbloqueo: cara/huella -> PIN descifrado -> misma puerta de siempre.
      Si no es él, WebAuthn no entrega nada y el PIN sigue ahí. */
-  function unlock(btn) {
+  function unlock(btn, auto) {
     var rec = record();
-    if (!rec) return;
-    btn.disabled = true;
+    if (!rec || (btn && btn.disabled)) return;
+    if (btn) btn.disabled = true;
     var opts = {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
       allowCredentials: [{ type: "public-key", id: unb64(rec.credId) }],
@@ -150,14 +152,14 @@
           try { localStorage.removeItem(KEY); } catch (e) {}
           var b = document.querySelector(".faceBtn");
           if (b) b.remove();
-          var q = document.querySelector(".faceQuit");
-          if (q) q.remove();
           gateErr("Entra con tu PIN y activa " + label() + " de nuevo");
         } else if (tries > 40) clearInterval(iv);
       }, 250);
     }).catch(function () {
-      gateErr("No se reconoció. Entra con tu PIN");
-    }).then(function () { btn.disabled = false; });
+      /* Automático que falla o se cancela: PIN intacto, sin ruido;
+         el botón queda pa reintentar con un toque. */
+      if (!auto) gateErr("No se reconoció. Entra con tu PIN");
+    }).then(function () { if (btn) btn.disabled = false; });
   }
 
   function paintGateButton() {
@@ -172,16 +174,11 @@
       btn.innerHTML = icon() + "<span>Entrar con " + label() + "</span>";
       btn.setAttribute("aria-label", "Entrar con " + label());
       btn.addEventListener("click", function () { unlock(btn); });
-      var quit = document.createElement("button");
-      quit.type = "button";
-      quit.className = "faceQuit";
-      quit.textContent = "Quitar " + label() + " de este equipo";
-      quit.addEventListener("click", function () {
-        try { localStorage.removeItem(KEY); } catch (e) {}
-        btn.remove(); quit.remove();
-      });
       form.appendChild(btn);
-      form.appendChild(quit);
+      /* Automático sin preguntar: si ya está activado en este
+         equipo, cara/huella se dispara sola al cargar. */
+      var gate = document.querySelector("#gate");
+      if (!gate || !gate.hidden) unlock(btn, true);
     });
   }
 
