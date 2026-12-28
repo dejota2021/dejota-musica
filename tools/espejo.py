@@ -75,7 +75,8 @@ def main():
     estado = almacen.estado()
     lib = estado.get("library") or {}
     snap = {"lyrics": estado.get("lyrics") or {},
-            "notas": (estado.get("notas") or {}).get("notes") or []}
+            "notas": (estado.get("notas") or {}).get("notes") or [],
+            "colores": (estado.get("notas") or {}).get("colors") or []}
     albums = sorted(lib.get("albums") or [], key=lambda a: a.get("position", 0))
     # Orden estable: la doble copia alternaba el orden de tracks/notas
     # y el espejo commiteaba sin cambios reales, quemando despliegues.
@@ -216,11 +217,25 @@ def main():
     notas = sorted((n for n in _notas.values()
                     if str(n.get("trackId")) in live),
                    key=lambda n: str(n.get("id")))
+    # Colores de prioridad (28 dic 2026): vivían en el espacio/backend
+    # pero el espejo no los exportaba y gh/play salía sin color.
+    # Fusión por track, gana updatedAt mayor; "" = sin color (tumba).
+    _colores = {}
+    for c in (cur.get("colores") or []) + (snap.get("colores") or []):
+        if str(c.get("trackId")) not in live:
+            continue
+        prev = _colores.get(str(c.get("trackId")))
+        if not prev or int(c.get("updatedAt") or 0) > int(prev.get("updatedAt") or 0):
+            _colores[str(c.get("trackId"))] = {
+                "trackId": str(c.get("trackId")),
+                "color": c.get("color") or "",
+                "updatedAt": int(c.get("updatedAt") or 0)}
+    colores = [_colores[k] for k in sorted(_colores, key=int)]
 
     # Sello de cambio para que la página refresque sola (poll): solo avanza
     # si el contenido cambió, para no commitear en cada corrida.
     _sig = hashlib.sha256(json.dumps(
-        [library, notas, audio, covers], ensure_ascii=False,
+        [library, notas, colores, audio, covers], ensure_ascii=False,
         sort_keys=True).encode()).hexdigest()
     _old = (cur.get("library") or {}).get("updatedAt") or 0
     library["updatedAt"] = _old if cur.get("_sig") == _sig else int(time.time() * 1000)
@@ -228,7 +243,7 @@ def main():
             "albums": {"2027-mood": album_view("2027-mood", main_alb),
                        "sony-camps": album_view("sony-camps", sony_alb)},
             "lyrics": {"tracks": [lyr[k] for k in sorted(lyr, key=int)]},
-            "notas": notas, "audio": audio, "covers": covers}
+            "notas": notas, "colores": colores, "audio": audio, "covers": covers}
     # Piso anti-vacío del backend: snapshot de biblioteca para api/_library.
     open(os.path.join(BASE, "api", "_snapshot.json"), "w",
          encoding="utf-8").write(json.dumps(
@@ -238,7 +253,8 @@ def main():
     nuevo = "window.__DATA=" + json.dumps(data, ensure_ascii=False) + ";\n"
     viejo = open(DATA, encoding="utf-8").read()
     print(f"espejo: {len(albums)} álbumes, {len(tracks)} canciones, "
-          f"{len(audio)} con audio Drive, {len(lyr)} letras, {len(notas)} notas"
+          f"{len(audio)} con audio Drive, {len(lyr)} letras, {len(notas)} notas, "
+          f"{sum(1 for c in colores if c['color'])} colores"
           + (f", SIN audio en Drive: {sin_audio}" if sin_audio else ""))
     # Audio ligero siempre: nueva/cambiada sube, borrada sale de la repo.
     if "--no-push" not in sys.argv:

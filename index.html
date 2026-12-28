@@ -440,6 +440,15 @@ body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
    fija y sus hijos se encogían (flex-shrink) en vez de desplazar:
    las tarjetas de lista salían aplastadas. Hijos a tamaño natural. */
 .wrap>*{flex:none}
+/* Puerta PIN compacta minimalista (28 dic 2026): sin espacios vacíos. */
+.gateCard{width:min(78vw,264px);min-height:0;gap:14px;padding:24px 26px 20px;border-radius:20px}
+.pinWrap{gap:12px}
+.gate .pinTitle{font-size:15px}
+.pinBoxes{gap:14px}
+.pinDot{width:32px;height:32px}
+.gate .pinCapture{width:190px;height:48px;bottom:-6px}
+.gateLock{width:30px;height:24px;min-height:24px}
+@media(max-width:380px){.gateCard{padding:22px 22px 18px}.pinDot{width:30px;height:30px}.pinBoxes{gap:12px}}
 </style></head><body>
 <div class="gate" id="gate">
   <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -464,7 +473,7 @@ body.lyrics-open #main,body.lyrics-open #player{visibility:hidden}
 <div class="toast" id="toast"></div>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
 <input type="file" id="coverInput" accept="image/*" hidden>
-<script src="data.js?v=7"></script><script src="shim.js?v=8"></script><script src="offline.js?v=8"></script><script src="faceid.js?v=4"></script>
+<script src="data.js?v=7"></script><script src="shim.js?v=9"></script><script src="offline.js?v=8"></script><script src="faceid.js?v=4"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s), esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));

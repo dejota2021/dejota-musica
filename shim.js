@@ -171,16 +171,16 @@ function notaLocalOp(body){
   saveDiff(d);return notasLocal()}
 /* ---------- estado vivo ---------- */
 var lastPin="",mode=null,albumSlugSeen="2027-mood",enlaceSeen="";
-var liveLibUpdatedAt=0,liveNotasUpdatedAt=0,liveAplicado=false,libAplicada=false,vivoResponde=false;
+var liveLibUpdatedAt=0,liveNotasUpdatedAt=0,liveAplicado=false,libAplicada=false,vivoResponde=false,liveColoresAplicado=false;
 var snapshotNotas=(D.notas||[]).slice();
 function notasMaxTs(notas){var m=0;(notas||[]).forEach(function(n){
   m=Math.max(m,Number(n.updatedAt||n.createdAt||0))});return m}
 var baseNotasTs=notasMaxTs(D.notas);
 function libSig(lib){if(!lib)return"";
   return JSON.stringify({a:lib.albums||[],t:lib.tracks||[],p:lib.playlists||[]})}
-var __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+var __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],c:D.colores||[],y:D.lyrics||{},al:D.albums||{}});
 function quizaDespachar(){
-  var sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+  var sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],c:D.colores||[],y:D.lyrics||{},al:D.albums||{}});
   if(sig!==__sig){__sig=sig;window.__DATA=D;
     document.dispatchEvent(new Event("musica-data"));return true}
   return false}
@@ -223,6 +223,9 @@ function aplicarEspacio(d){
     liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(lib));
     liveAplicado=true}
   if(d.lyrics&&Array.isArray(d.lyrics.tracks))D.lyrics=fusionarLetras(d.lyrics);
+  // Colores de prioridad del vivo (28 dic 2026): antes se perdían aquí
+  // y gh/play nunca reflejaba el color puesto en el espacio.
+  if(Array.isArray(d.colores)){D.colores=d.colores;liveColoresAplicado=true}
   aplicarNotas(d.notas,d.notasUpdatedAt);
   quizaDespachar()}
 function aplicarAlbum(slug,album){
@@ -319,8 +322,9 @@ window.__pollData=function(){
       __dataSig=sig;
       snapshotCoverKeys=coverKeysDe(nd.library);snapshotNotas=(nd.notas||[]).slice();
       snapshotTrackSig=snapshotSigs(nd.library);
-      var libViva=D.library,notasVivas=D.notas,lyricsVivas=D.lyrics;
+      var libViva=D.library,notasVivas=D.notas,lyricsVivas=D.lyrics,coloresVivos=D.colores;
       D=nd;
+      if(mode==="espacio"&&liveColoresAplicado)D.colores=coloresVivos;
       // Solo el espacio interno conserva lo vivo encima del espejo; en
       // público manda el data.js recién publicado (si no, una nota
       // escrita aquí congelaba biblioteca y letras viejas).
@@ -397,7 +401,7 @@ window.fetch=function(input,opts){
       if(method==="GET"){
         sondearVivo();
         return Promise.resolve(json({library:D.library,lyrics:D.lyrics||{tracks:[]},
-          notas:notasLocal(),notasUpdatedAt:liveNotasUpdatedAt}))}
+          notas:notasLocal(),colores:D.colores||[],notasUpdatedAt:liveNotasUpdatedAt}))}
       // Escritura (biblioteca, letra, reproduciendo, foto): al vivo con
       // el PIN de la página; si el vivo no responde, ok local como antes.
       return realFetch(LIVE+"/api/espacio"+u.search,{method:"POST",
@@ -409,7 +413,7 @@ window.fetch=function(input,opts){
               D.library=Object.assign({},body.library,{updatedAt:j.updatedAt||Date.now()});
               liveLibUpdatedAt=Math.max(liveLibUpdatedAt,Number(j.updatedAt||0));
               liveCoverKeys=Object.assign({},liveCoverKeys,coverKeysDe(D.library));
-              __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}})}
+              __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],c:D.colores||[],y:D.lyrics||{},al:D.albums||{}})}
             return json(j,200)}
           if(r.status===403||r.status===401)return json(j,r.status);
           // Editar letra (26 dic 2026): el fallo real se devuelve para
@@ -474,27 +478,28 @@ window.fetch=function(input,opts){
         if(mode!=="espacio"){mode="album";
           if(u.searchParams.get("enlace"))enlaceSeen=u.searchParams.get("enlace")}
         sondearVivo();
-        return Promise.resolve(json({ok:true,notes:notasLocal()}))}
+        return Promise.resolve(json({ok:true,notes:notasLocal(),colors:D.colores||[]}))}
       if(body){
         var esLocal=body.id&&notaDiff().added.some(function(n){
           return String(n.id)===String(body.id)});
-        if(esLocal)return Promise.resolve(json({ok:true,notes:notaLocalOp(body)}));
+        if(esLocal)return Promise.resolve(json({ok:true,notes:notaLocalOp(body),colors:D.colores||[]}));
         // Comentario/check al vivo al instante; sin vivo, diff local.
         return realFetch(LIVE+"/api/notas"+u.search,{method:"POST",
             headers:{"x-pin":pin||lastPin,"Content-Type":"application/json"},
             body:JSON.stringify(body)})
           .then(function(r){return r.json().catch(function(){return{}}).then(function(j){
             if(r.ok&&Array.isArray(j.notes)){vivoResponde=true;
+              if(Array.isArray(j.colors)){D.colores=j.colors;liveColoresAplicado=true}
               aplicarNotas(j.notes,j.notasUpdatedAt||Date.now());
               if((body.op==="delete")&&body.id){var dd=notaDiff();
                 if(dd.deleted.indexOf(String(body.id))<0)dd.deleted.push(String(body.id));
                 saveDiff(dd)}
-              __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],y:D.lyrics||{},al:D.albums||{}});
+              __sig=JSON.stringify({l:libSig(D.library),n:D.notas||[],c:D.colores||[],y:D.lyrics||{},al:D.albums||{}});
               migrarDiffLocal();
-              return json({ok:true,notes:notasLocal()})}
+              return json({ok:true,notes:notasLocal(),colors:D.colores||[]})}
             if(r.status===400||r.status===401)return json(j,r.status);
-            return json({ok:true,notes:notaLocalOp(body)})})})
-          .catch(function(){return json({ok:true,notes:notaLocalOp(body)})});}
+            return json({ok:true,notes:notaLocalOp(body),colors:D.colores||[]})})})
+          .catch(function(){return json({ok:true,notes:notaLocalOp(body),colors:D.colores||[]})});}
       return Promise.resolve(json({ok:true,notes:notasLocal()}));}
     case "/api/actividad":
       if(method==="POST"&&!__interno&&body&&(body.evento==="play"||body.evento==="entrada")){
