@@ -32,7 +32,12 @@ function conPiso(lib) {
     : { version: 1, albums: [], tracks: [], playlists: [], pending: [] };
   lib.tracks = lib.tracks || []; lib.playlists = lib.playlists || [];
   const haveA = new Set(lib.albums.map(a => String(a.id)));
-  const missing = SNAPSHOT.albums.filter(a => !haveA.has(String(a.id)));
+  // Solo rellenar álbumes del snapshot CON canciones (29 dic 2026: los
+  // álbumes de prueba vacíos dga/gda/l, borrados en el espacio, resucitaban
+  // desde el snapshot y salían en gh/play). Un álbum vacío ausente en vivo
+  // es un borrado, no una lectura parcial.
+  const snapConCanciones = new Set((SNAPSHOT.tracks || []).map(t => String(t.albumId)));
+  const missing = SNAPSHOT.albums.filter(a => !haveA.has(String(a.id)) && snapConCanciones.has(String(a.id)));
   if (missing.length) {
     const ids = new Set(missing.map(a => String(a.id)));
     lib.albums = lib.albums.concat(missing)
@@ -97,6 +102,7 @@ async function derivePublic(lib) {
 async function saveLibrary(input, source, force) {
   const prev = await getLibrary();
   const lib = normalize(JSON.parse(JSON.stringify(input || {})));
+  delete lib.deletedAlbumIds; delete lib.deletedAlbums;
   lib.version = 1; lib.source = source || lib.source || "web"; lib.updatedAt = Date.now();
   // Candado anti-vacío: nunca vaciar la biblioteca publicada por accidente.
   if (!lib.albums.length && !lib.tracks.length && (prev.albums.length || prev.tracks.length) && !force) {
@@ -110,7 +116,16 @@ async function saveLibrary(input, source, force) {
   // exige forceEmpty explícito.
   if (!force && prev.albums.length > lib.albums.length) {
     const have = new Set(lib.albums.map(a => String(a.id)));
-    const missing = prev.albums.filter(a => !have.has(String(a.id)));
+    // Borrado legítimo sí propaga (29 dic 2026: dga/gda/l, álbumes de
+    // prueba vacíos creados y borrados en el espacio, quedaban eternos en
+    // gh/play porque este candado re-agregaba todo álbum ausente): un
+    // álbum ausente que estaba VACÍO, o que viene en deletedAlbumIds
+    // (tumba explícita del espacio), se borra. Solo se conserva el álbum
+    // ausente CON canciones y sin tumba: eso sí huele a lectura parcial.
+    const tumbas = new Set([].concat(input.deletedAlbumIds || [], input.deletedAlbums || []).map(String));
+    const conCanciones = new Set(prev.tracks.map(t => String(t.albumId)));
+    const missing = prev.albums.filter(a => !have.has(String(a.id))
+      && conCanciones.has(String(a.id)) && !tumbas.has(String(a.id)));
     if (missing.length) {
       const missingIds = new Set(missing.map(a => String(a.id)));
       lib.albums = lib.albums.concat(missing)

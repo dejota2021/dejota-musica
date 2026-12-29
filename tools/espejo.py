@@ -90,7 +90,17 @@ def main():
     # (2 o 1 álbum) no puede pisar la biblioteca completa ya publicada.
     cur_alb = (cur.get("library") or {}).get("albums") or []
     cur_trk = (cur.get("library") or {}).get("tracks") or []
-    if len(albums) < len(cur_alb) or len(tracks) < len(cur_trk):
+    # Borrado legítimo sí propaga (29 dic 2026: dga/gda/l vacíos borrados
+    # en el espacio quedaban en gh/play; este candado abortaba ante
+    # cualquier encogimiento). El backend ya guarda contra parciales
+    # (saveLibrary/conPiso); aquí solo se aborta ante una caída drástica
+    # (≤2 álbumes o menos de la mitad de canciones), que sí es parcial.
+    _encoge = len(albums) < len(cur_alb) or len(tracks) < len(cur_trk)
+    _drastico = len(albums) <= 2 or len(tracks) * 2 < len(cur_trk)
+    if _encoge and not _drastico:
+        print(f"encogimiento legítimo ({len(cur_alb)}->{len(albums)} álbumes, "
+              f"{len(cur_trk)}->{len(tracks)} canciones): propago el borrado")
+    if _encoge and _drastico:
         # Adición manual aún no en el backend (25 dic 2026, Benji id 38
         # visible en catálogo sin audio espejado): publicada sin entrada
         # de audio ni archivo local no es lectura parcial ni borrado del
