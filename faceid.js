@@ -14,16 +14,26 @@
    con solo un botoncito rojo circular con el iconito, sin texto.
    Si no lo reconoce
    o cancela, la puerta PIN queda intacta: pide clave.
-   Solo en la principal/interna (index, espacio, 404, tempo-prueba);
-   los enlaces de álbum que se comparten siguen nombre+PIN.
+   Principal/interna (index, espacio, 404, tempo-prueba) y, desde el
+   29 dic 2026 (Dejota: «activar face id para todos 2027 mood sony
+   catalogo 3m3»), también las puertas de los 4 enlaces de álbum.
+   Cada álbum tiene su propio registro en el equipo (clave + nombre
+   con el que se entró, para que la actividad siga registrando ese
+   nombre) y su propia activación: primera vez nombre+PIN como
+   siempre y tras entrar bien se ofrece activar; después entra solo
+   con cara/huella. Si falla/cancela o el equipo no lo soporta, la
+   puerta nombre+PIN queda intacta.
    La credencial vive atada al dominio: en dejota2021.github.io se
-   activa una vez por equipo; si un día pasa a play.dejota.art (V),
-   ahí se activa otra vez en ese equipo. */
+   activa una vez por equipo (y por álbum); si un día pasa a
+   play.dejota.art (V), ahí se activa otra vez en ese equipo. */
 (function () {
   "use strict";
   var KEY = "faceidPinV1", DISMISS = "faceidDismissedAt";
+  var ALBUM_CODE = "";
+  var ALBUM_LABEL = { "2027mood": "2027 mood", "sony": "Sony",
+                      "catalogo": "Catálogo", "3m3": "3M3" };
   var enc = new TextEncoder(), dec = new TextDecoder();
-  var lastPin = "", bioAttempt = false;
+  var lastPin = "", lastName = "", bioAttempt = false;
 
   function b64(buf) {
     var s = "", u = new Uint8Array(buf);
@@ -130,7 +140,8 @@
             { name: "AES-GCM" }, false, ["decrypt"]);
       return keyP.then(function (key) { return decryptPin(key, rec); });
     }).then(function (pin) {
-      var input = document.querySelector("#codeInput");
+      var input = document.querySelector("#codeInput") ||
+                  document.querySelector("#pinInput");
       var form = document.querySelector("#gateForm");
       if (!input || !form) throw new Error("gate");
       bioAttempt = true;
@@ -138,6 +149,14 @@
       document.querySelectorAll(".pinDot").forEach(function (d) {
         d.classList.add("filled");
       });
+      /* Álbum: entra con el nombre guardado al activar, para que la
+         actividad registre ese nombre. Sin nombre guardado (no debería
+         pasar), el PIN queda puesto y solo falta escribir el nombre. */
+      var nameInput = document.querySelector("#nameInput");
+      if (nameInput) {
+        if (rec.name) nameInput.value = rec.name;
+        else { nameInput.focus({ preventScroll: true }); return; }
+      }
       gateErr("");
       form.requestSubmit();
       /* Si el PIN guardado ya no es el vigente, se borra el registro
@@ -197,7 +216,10 @@
         rp: { name: "MUSICA" },
         user: {
           id: crypto.getRandomValues(new Uint8Array(16)),
-          name: "dejota", displayName: "Dejota"
+          name: ALBUM_CODE ? "dejota-" + ALBUM_CODE : "dejota",
+          displayName: ALBUM_CODE
+            ? "Dejota · " + (ALBUM_LABEL[ALBUM_CODE] || ALBUM_CODE)
+            : "Dejota"
         },
         pubKeyCredParams: [
           { type: "public-key", alg: -7 },
@@ -232,7 +254,8 @@
           }).then(function (sealed) {
             localStorage.setItem(KEY, JSON.stringify({
               mode: "prf", credId: credId, salt: b64(salt),
-              iv: sealed.iv, ct: sealed.ct
+              iv: sealed.iv, ct: sealed.ct,
+              name: ALBUM_CODE ? lastName : ""
             }));
           });
         }
@@ -245,7 +268,8 @@
           .then(function (sealed) {
             localStorage.setItem(KEY, JSON.stringify({
               mode: "local", credId: credId, localKey: b64(localKey),
-              iv: sealed.iv, ct: sealed.ct
+              iv: sealed.iv, ct: sealed.ct,
+              name: ALBUM_CODE ? lastName : ""
             }));
           });
       });
@@ -260,6 +284,7 @@
 
   function offerActivation() {
     if (record() || bioAttempt || !/^\d{4}$/.test(lastPin)) return;
+    if (ALBUM_CODE && !lastName) return;
     if (document.querySelector(".faceSheet")) return;
     try {
       var dismissed = Number(localStorage.getItem(DISMISS) || 0);
@@ -286,12 +311,27 @@
 
   function init() {
     if (!supported()) return;
+    /* Puerta de álbum (nombre+PIN): registro propio por álbum, sin
+       tocar el de la principal. El código sale de la ruta, igual en
+       gh (/dejota-musica/2027mood/) y en play (/2027mood). */
+    if (document.querySelector("#nameInput")) {
+      var seg = location.pathname.split("/").filter(Boolean);
+      var last = seg.length ? seg[seg.length - 1].replace(/\.html$/, "") : "";
+      if (ALBUM_LABEL[last]) {
+        ALBUM_CODE = last;
+        KEY = "faceidPinV1:" + ALBUM_CODE;
+        DISMISS = "faceidDismissedAt:" + ALBUM_CODE;
+      }
+    }
     styles();
     autoUnlock();
     var form = document.querySelector("#gateForm");
     if (form) form.addEventListener("submit", function () {
-      var input = document.querySelector("#codeInput");
+      var input = document.querySelector("#codeInput") ||
+                  document.querySelector("#pinInput");
       if (input && !bioAttempt) lastPin = input.value.trim();
+      var nameInput = document.querySelector("#nameInput");
+      if (nameInput && !bioAttempt) lastName = nameInput.value.trim();
     }, true);
     var gate = document.querySelector("#gate");
     if (gate && window.MutationObserver) {
