@@ -170,6 +170,11 @@
         if (err && err.textContent) {
           clearInterval(iv);
           try { localStorage.removeItem(KEY); } catch (e) {}
+          /* Registro borrado: la entrada manual con el PIN nuevo ya
+             no es intento biométrico, así al entrar se ofrece activar
+             otra vez en esta misma visita (30 dic 2026: clave nueva
+             de 2027 mood). */
+          bioAttempt = false;
           gateErr("Entra con tu PIN y activa " + label() + " de nuevo");
         } else if (tries > 40) clearInterval(iv);
       }, 250);
