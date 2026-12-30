@@ -46,24 +46,33 @@ async function putLinks(links) {
 // solo reproducir ese álbum, ingreso con nombre + clave propia (solo
 // hash aquí, nunca la clave). Cada ingreso/play va a Actividad con
 // fuente enlace:<codigo> y su pestaña.
+// 30 dic 2026 (Dejota): 3M3 abierto, sin ingreso ni nombre ni clave;
+// 2027 mood cambia su clave (hash nuevo) y Sony/Catálogo conservan la
+// de siempre. Por eso el hash va por álbum, no uno compartido.
 const ALBUM_LINKS = {
   "2027mood": { albumId: 2, title: "2027 mood" },
   "sony": { albumId: 3, title: "SONY CAMPS" },
   "catalogo": { albumId: 4, title: "CATALOGO" },
-  "3m3": { albumId: 5, title: "3M3" },
+  "3m3": { albumId: 5, title: "3M3", open: true },
 };
-const ALBUM_LINK_PIN_HASH = "cc9d3460aa78cbca9580408d974903407e6e49de7548c3444a21c50224c36f77";
-function albumLinkPinOk(pin) {
+const ALBUM_LINK_PIN_HASHES = {
+  "2027mood": "12500f07ff5047053d095f6c41869dcbcc41b33d691a97da12ac8c706cc36696",
+  "sony": "cc9d3460aa78cbca9580408d974903407e6e49de7548c3444a21c50224c36f77",
+  "catalogo": "cc9d3460aa78cbca9580408d974903407e6e49de7548c3444a21c50224c36f77",
+};
+function albumLinkPinOk(pin, code) {
   pin = String(pin || "");
+  const expected = ALBUM_LINK_PIN_HASHES[code];
+  if (!expected) return false; // álbum abierto (3M3): sin clave que valga
   return /^\d{4}$/.test(pin) &&
-    crypto.createHash("sha256").update("albumlink:" + pin).digest("hex") === ALBUM_LINK_PIN_HASH;
+    crypto.createHash("sha256").update("albumlink:" + pin).digest("hex") === expected;
 }
 function albumLink(code) {
   const a = ALBUM_LINKS[code];
   if (!a) return null;
   return { code, kind: "album", albumId: a.albumId, listId: null,
     trackId: null, playlistId: null, title: a.title, active: true,
-    pinHash: null, albumLink: true };
+    pinHash: null, albumLink: true, open: !!a.open };
 }
 async function findLink(code) {
   code = normalizeCode(code);
@@ -82,7 +91,8 @@ function publicLink(l) {
     listId: l.listId == null ? null : l.listId,
     trackId: l.trackId == null ? null : l.trackId,
     playlistId: l.playlistId == null ? null : l.playlistId,
-    hasPin: !!l.pinHash || !!l.albumLink, active: l.active !== false,
+    hasPin: !!l.pinHash || (!!l.albumLink && !l.open),
+    open: !!l.open, active: l.active !== false,
     url: (l.albumLink ? "https://play.dejota.art/" : "https://musica.dejota.art/") + l.code,
   };
 }

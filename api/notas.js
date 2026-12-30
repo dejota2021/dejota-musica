@@ -19,7 +19,7 @@ async function auth(req, enlaceCode) {
     const pin = String(req.headers["x-pin"] || "");
     if (link && ((link.pinHash && /^\d{4}$/.test(pin) &&
         pinHash(link.code, pin) === link.pinHash) ||
-        (link.albumLink && albumLinkPinOk(pin)))) {
+        (link.albumLink && albumLinkPinOk(pin, link.code)))) {
       const album = await resolveAlbum(link).catch(() => null);
       if (album) return {
         ok: true, canDeleteAny: false,

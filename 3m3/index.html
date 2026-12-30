@@ -3,7 +3,9 @@
 <head>
 <script>if(location.hostname==="musica.dejota.art")location.replace("https://play.dejota.art"+location.pathname+location.search+location.hash);</script>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"><style>html,body{touch-action:manipulation}</style><script>(function(){var p=function(e){e.preventDefault()};['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,p,{passive:false})});document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].indexOf(e.key)>-1)e.preventDefault()});document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false})})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no"><style>html,body{touch-action:manipulation}/* 3M3 abierto: solo reproducir, sin anotaciones (30 dic 2026) */
+.notesBtn{display:none!important}
+</style><script>(function(){var p=function(e){e.preventDefault()};['gesturestart','gesturechange','gestureend'].forEach(function(t){document.addEventListener(t,p,{passive:false})});document.addEventListener('wheel',function(e){if(e.ctrlKey||e.metaKey)e.preventDefault()},{passive:false});document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&['+','=','-','_','0'].indexOf(e.key)>-1)e.preventDefault()});document.addEventListener('touchmove',function(e){if(e.touches&&e.touches.length>1)e.preventDefault()},{passive:false})})();</script>
 <title>3M3 — Dejota</title>
 <meta name="description" content="Escucha 3M3, de Dejota.">
 <meta property="og:type" content="music.album">
@@ -341,25 +343,13 @@ body.lyrics-lock .idleCover{display:none}
 </style>
 </head>
 <body>
-<div class="gate" id="gate">
-  <div class="gateBg" aria-hidden="true"><i></i><i></i><i></i></div>
-  <form class="gateCard" id="gateForm" novalidate>
-    <input id="nameInput" type="text" maxlength="40" autocomplete="name" placeholder="Tu nombre" aria-label="Tu nombre">
-    <div class="pinWrap">
-      <label class="pinTitle" for="pinInput">PIN</label>
-      <div class="pinBoxes" aria-hidden="true"><span class="pinDot"></span><span class="pinDot"></span><span class="pinDot"></span><span class="pinDot"></span></div>
-      <input id="pinInput" class="pinCapture" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="PIN de 4 dígitos">
-    </div>
-    <div class="err" id="gateErr"></div>
-    <button class="gateLock" type="submit" aria-label="Entrar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg></button>
-  </form>
-</div>
+<!-- 3M3 abierto: sin puerta de ingreso (30 dic 2026) -->
 
-<main class="wrap" id="main" hidden>
+<main class="wrap" id="main">
   <div class="albumHead">
-    <img class="albumCover" id="albumCover" src="../assets/portada.jpg" alt="Portada 2027 mood">
+    <img class="albumCover" id="albumCover" src="../assets/portada.jpg" alt="Portada 3M3">
     <div class="albumMeta">
-      <h1 id="albumTitle">2027 mood</h1>
+      <h1 id="albumTitle">3M3</h1>
       <div class="metaLine"><span id="albumArtist">Dejota</span> · <span id="albumCount"></span></div>
       <button class="playAll" id="playAll"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>Reproducir</button>
     </div>
@@ -367,7 +357,7 @@ body.lyrics-lock .idleCover{display:none}
   <button class="lyricsBtn" id="lyricsBtn" aria-expanded="false" aria-controls="lyricsPanel" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Letra</button>
   <div class="loadingAlbum" id="loadingAlbum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>Cargando…</div>
   <div class="list" id="list"></div>
-  <button class="change" id="changeName">Salir</button>
+  <button class="change" id="changeName" style="display:none">Salir</button>
 </main>
 
 <!-- Vista de letra: se abre sola al tocar una canción, con la portada del
@@ -378,7 +368,7 @@ body.lyrics-lock .idleCover{display:none}
   <header class="lyricsHead" id="lyricsHead">
     <button class="lyricsClose" id="lyricsClose" aria-label="Cerrar letra y volver al álbum"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg></button>
     <img id="lyricsThumb" src="../assets/portada.jpg" alt="">
-    <div class="lyricsMeta"><div class="lt" id="lyricsTitle">—</div><div class="la" id="lyricsArtist">2027 mood</div></div>
+    <div class="lyricsMeta"><div class="lt" id="lyricsTitle">—</div><div class="la" id="lyricsArtist">3M3</div></div>
   <div class="lySize" role="group" aria-label="Tamaño de la letra"><button onclick="lyricSize(-1)" aria-label="Letra más pequeña" title="Letra más pequeña">A−</button><span id="lySizeVal" aria-hidden="true"></span><button onclick="lyricSize(1)" aria-label="Letra más grande" title="Letra más grande">A+</button></div>
   </header>
   <div class="lyricsBody">
@@ -392,7 +382,7 @@ body.lyrics-lock .idleCover{display:none}
   </div>
 </section>
 
-<div class="player" id="player" hidden>
+<div class="player" id="player">
   <div class="prog"><span id="cur">0:00</span><input type="range" id="seek" min="0" max="100" value="0" step="0.1" aria-label="Progreso"><span id="dur">0:00</span></div>
   <div class="idleCover" id="idleCover" role="img" aria-label="Sin reproducir"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.55A4 4 0 1 0 14 17V7h4V3h-6z"/></svg></div>
   <img id="playerCover" src="../assets/portada.jpg" alt="" hidden>
@@ -406,7 +396,7 @@ body.lyrics-lock .idleCover{display:none}
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="notesRoot"></div>
 <audio id="audio" preload="auto" crossorigin="anonymous"></audio>
-<script src="../data.js?v=8"></script><script src="../shim.js?v=8"></script><script src="../offline.js?v=7"></script><script src="../faceid.js?v=6"></script>
+<script src="../data.js?v=8"></script><script src="../shim.js?v=8"></script><script src="../offline.js?v=7"></script><!-- 3M3 abierto (30 dic 2026): sin puerta, sin Face ID -->
 <script>
 // Álbum en vivo: almacén propio Vercel Blob (api/album),
 // publicado automáticamente desde el espacio Playlist de música al subir,
@@ -442,7 +432,7 @@ function sectionKeyForTrack(t){if(!t||!LISTS.length)return null;
   const l=LISTS.find(x=>(x.trackIds||[]).map(String).includes(String(t.id)));
   return l?"list:"+String(l.id):"sin"}
 let ALBUM=IS_SONY?{title:"SONY CAMPS",artist:"Dejota",cover:window.__coverSrc(3)}
-                 :CUSTOM_CODE?{title:"Dejota",artist:"Dejota",cover:"../assets/portada.jpg"}
+                 :CUSTOM_CODE?{title:"3M3",artist:"Dejota",cover:"../assets/portada.jpg"}
                  :{title:"2027 mood",artist:"Dejota",cover:"../assets/portada.jpg"};
 const $=id=>document.getElementById(id);
 const audio=$("audio");
@@ -1185,36 +1175,11 @@ audio.ontimeupdate=()=>{
 audio.onloadedmetadata=()=>{$("dur").textContent=fmt(audio.duration)};
 $("seek").oninput=e=>{e.target.style.setProperty("--p",e.target.value+"%");if(audio.duration)audio.currentTime=e.target.value/100*audio.duration};
 
-// Puerta: nombre obligatorio + PIN de acceso (comparación por hash)
-const PIN_HASH="d3b07c184a3ba65dbdbb4bafe979f8e84060d299909fd2a6ad657688bc1d1a79";
-async function pinOk(pin){
-  if(CUSTOM_CODE){
-    try{
-      const r=await fetch("/api/enlaces",{method:"POST",
-        headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"verificar",code:CUSTOM_CODE,pin})});
-      const j=await r.json().catch(()=>({}));
-      if(r.status===404){$("gateErr").textContent="Este enlace no está activo";return false}
-      if(j&&j.ok&&!j.general){
-        if(window.OfflineMusic)OfflineMusic.storeVerifier("enlace:"+CUSTOM_CODE,pin);
-        return true}
-      if(!(j&&j.general))return false;
-    }catch(e){
-      // Sin conexión: entra solo si este equipo ya entró bien antes
-      // con ese PIN (hash local, nunca el PIN en texto plano).
-      if(window.OfflineMusic&&await OfflineMusic.checkVerifier("enlace:"+CUSTOM_CODE,pin))
-        return true;
-      return false}
-  }
-  try{
-    const buf=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("mood2027:"+pin));
-    const hex=[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,"0")).join("");
-    return hex===PIN_HASH;
-  }catch(e){return false}
-}
+// 3M3 abierto (30 dic 2026, Dejota: «sin ingreso sin contraseña
+// ni nombre»): sin puerta ni clave; entra directo a reproducir.
 function enter(){
   currentSelection++; // entrar de nuevo: la próxima escucha cuenta otra vez
-  $("gate").hidden=true;$("main").hidden=false;$("player").hidden=false;
+  const __g=$("gate");if(__g)__g.hidden=true;$("main").hidden=false;$("player").hidden=false;
   aviso("entrada","—");
   loadNotas();
   warmNext();
@@ -1223,27 +1188,9 @@ function enter(){
   // si el álbum publicado aún no llegó, loadAlbum la abre al llegar.
   openShared();
 }
-// Sin ingreso automático: la puerta se muestra en cada carga/refresco.
-$("pinInput").addEventListener("input",e=>{e.target.value=e.target.value.replace(/\D/g,"").slice(0,4)});
-$("gateForm").onsubmit=async e=>{
-  e.preventDefault();
-  const nombre=($("nameInput").value||"").trim();
-  if(!nombre){$("gateErr").textContent="Escribe tu nombre";$("nameInput").focus();return}
-  const pin=$("pinInput").value.trim();
-  if(pin.length!==4){$("gateErr").textContent="Escribe el PIN de 4 dígitos";document.querySelector(".pinCapture").focus();return}
-  if(!(await pinOk(pin))){
-    $("gateErr").textContent="PIN incorrecto, intenta de nuevo";
-    if(window.__clearPinBoxes)__clearPinBoxes();return;
-  }
-  $("gateErr").textContent="";
-  visitor=nombre;visitorPin=pin;enter();
-};
-$("changeName").onclick=()=>{
-  visitor="";visitorPin="";notas=[];closeNotes();paintAllNotesBtns();
-  lyricsClosedByUser=true;lyricsSetOpen(false);
-  $("main").hidden=true;$("player").hidden=true;$("gate").hidden=false;
-  document.querySelectorAll(".pinDot").forEach(b=>b.classList.remove("filled"));$("pinInput").value="";$("gateErr").textContent="";$("pinInput").focus();
-};
+// Entrada directa: la actividad registra ingresos y plays con la
+// etiqueta «3M3» en la pestaña de este álbum (fuente enlace:3m3).
+visitor="3M3";visitorPin="";enter();
 
 const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
 </script>

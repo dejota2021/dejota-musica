@@ -1196,13 +1196,15 @@ async function pinOk(pin){
       const j=await r.json().catch(()=>({}));
       if(r.status===404){$("gateErr").textContent="Este enlace no está activo";return false}
       if(j&&j.ok&&!j.general){
-        if(window.OfflineMusic)OfflineMusic.storeVerifier("enlace:"+CUSTOM_CODE,pin);
+        if(window.OfflineMusic)OfflineMusic.storeVerifier("enlace:"+CUSTOM_CODE+":v2",pin);
         return true}
       if(!(j&&j.general))return false;
     }catch(e){
       // Sin conexión: entra solo si este equipo ya entró bien antes
       // con ese PIN (hash local, nunca el PIN en texto plano).
-      if(window.OfflineMusic&&await OfflineMusic.checkVerifier("enlace:"+CUSTOM_CODE,pin))
+      // ":v2" (30 dic 2026): 2027 mood cambió su clave; el verificador
+      // offline de la clave anterior ya no sirve en ningún equipo.
+      if(window.OfflineMusic&&await OfflineMusic.checkVerifier("enlace:"+CUSTOM_CODE+":v2",pin))
         return true;
       return false}
   }

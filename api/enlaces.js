@@ -16,8 +16,10 @@ module.exports = async (req, res) => {
     const link = await findLink(b.code).catch(() => null);
     if (!link) return sendJson(res, 404, { error: "enlace_no_existe" });
     const pin = String(b.pin || "");
+    if (link.albumLink && link.open)
+      return sendJson(res, 200, { ok: true, open: true, general: false });
     if (link.albumLink)
-      return sendJson(res, 200, { ok: albumLinkPinOk(pin), general: false });
+      return sendJson(res, 200, { ok: albumLinkPinOk(pin, link.code), general: false });
     if (link.pinHash)
       return sendJson(res, 200, { ok: /^\d{4}$/.test(pin) && pinHash(link.code, pin) === link.pinHash, general: false });
     return sendJson(res, 200, { ok: true, general: true });
