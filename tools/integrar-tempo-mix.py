@@ -652,6 +652,7 @@ applyTempo();
 TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
     ${t?notesBtnHtml(t)+notesEyeBtnHtml():""}
+    ${allNotesBtnHtml()}
     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
     <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
    </div>
@@ -659,9 +660,12 @@ TEMPO_ROW = """<!-- tempo-mix:row:inicio -->
 <!-- tempo-mix:row:fin -->"""
 
 # Fila de la letra (28 dic 2026, Dejota, solo versión Gh): sin texto
-# ni barra de tempo ni BPM; solo Mix y Bpm centrados.
+# ni barra de tempo ni BPM; Mix y Bpm centrados, con el botón de
+# todas las anotaciones al lado de Mix (2 ene 2027, Dejota).
+# allNotesBtnHtml vive en la página, fuera de los bloques tempo-mix.
 LY_TEMPO_ROW = """<!-- tempo-mix:lyrow:inicio -->
     <div class="lyTempoRow">
+     ${allNotesBtnHtml()}
      <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
      <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
     </div>

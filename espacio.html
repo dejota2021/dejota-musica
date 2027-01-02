@@ -252,6 +252,24 @@ input[type=range]::-moz-range-track{height:2px;border-radius:999px;background:tr
 .mainNotesHead h3{font-size:13px;font-weight:800;flex:1;min-width:0}
 .mainNotesAdd{flex:none;min-height:28px;padding:2px 10px;border:1px solid var(--border);border-radius:999px;font-size:12px;font-weight:700;color:var(--dim)}
 .mainNotesList{max-height:118px;overflow-y:auto}
+
+/* Todas las anotaciones al lado de Mix (2 ene 2027, Dejota): botón
+   con pendientes/total del alcance y ventana agrupada por álbum. */
+.allNotesBtn{flex:none;min-height:28px;padding:2px 10px;border:1px solid var(--border);border-radius:999px;display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:800;color:var(--dim);background:none;font-family:inherit;cursor:pointer;font-variant-numeric:tabular-nums}
+.allNotesBtn:hover{color:var(--text)}
+.allNotesBtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;display:block}
+.allNotesBtn .pend{color:var(--accent)}
+.sheet.allNotes{width:min(512px,100%)}
+.allNotesAlbum{display:flex;align-items:center;gap:10px;margin-top:6px}
+.allNotesAlbum img,.allNotesAlbum .ph{width:32px;height:32px;border-radius:8px;object-fit:cover;flex:none;font-size:13px}
+.allNotesAlbum h3{flex:1;min-width:0;font-size:15px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allNotesSong{border-bottom:1px solid color-mix(in srgb,var(--border) 60%,transparent)}
+.allNotesSong:last-child{border-bottom:0}
+.allNotesSongHead{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 2px 2px;min-height:36px}
+.allNotesSongHead .st{flex:1;min-width:0;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.allNotesCount{flex:none;font-size:12px;font-weight:700;color:var(--dim);font-variant-numeric:tabular-nums}
+.allNotesCount .pend{color:var(--accent)}
+.allNotesSong .noteRow{padding:7px 2px}
 .mainNotes .noteRow{padding:7px 0}
 /* letra a pantalla completa */
 .lyricsPanel{position:fixed;inset:0;z-index:45;background:#000;display:flex;flex-direction:column}
@@ -1121,7 +1139,7 @@ async function poll(){if(document.hidden||!lib)return;
     const sig=x=>JSON.stringify(x||null);
     const cambio=sig(d.library)!==sig(lib)||sig(d.lyrics)!==sig(lyrics)||sig(d.notas)!==sig(notas)||sig(d.colores)!==sig(colores);
     if(cambio){lib=d.library;lyrics=d.lyrics||lyrics;notas=d.notas||[];colores=d.colores||[];render();renderPlayer();
-      if(notesTrackId&&$("#modalRoot .sheet.notes"))renderNotesSheet()}}catch(e){}}
+      if($("#modalRoot .sheet.allNotes"))renderAllNotesSheet();else if(notesTrackId&&$("#modalRoot .sheet.notes"))renderNotesSheet()}}catch(e){}}
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll()});
 window.addEventListener("focus",poll);window.addEventListener("online",poll);
 document.addEventListener("musica-data",()=>poll());
@@ -1144,7 +1162,7 @@ function paintOfflineDots(){
 }
 function head(title,back){return `<div class="head">${back?`<button class="iconBtn" onclick="goHome()" aria-label="Volver"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>`:""}
   <h1>${esc(title)}</h1><span class="sync" id="syncState"></span></div>`}
-window.goHome=()=>{view={name:"home"};render()};
+window.goHome=()=>{view={name:"home"};render();renderPlayer()};
 function renderHome(){
   const general=lib.playlists;
   $("#main").innerHTML=
@@ -1166,7 +1184,7 @@ function renderSearch(q){
 }
 window.openAlbum=id=>{const cur=trackById(currentId);
   if(cur&&String(cur.albumId)===String(id)){const k=listKeyForTrack(cur);if(k)openListKeys.add(k)}
-  view={name:"album",id};render()};
+  view={name:"album",id};render();renderPlayer()};
 /* Anotaciones con check por canción: sin columna de checks en la
    lista (27 dic 2026, Dejota: «Se siguen viendo las anotaciones
    donde no, actualízalo como está en el espacio»): el cuadrito con
@@ -1186,6 +1204,59 @@ function notesEyeBtnHtml(){
   return `<button class="notesEyeBtn${notasVisibles?" on":""}" onclick="toggleNotasVisibles()" aria-pressed="${notasVisibles}" aria-label="${notasVisibles?"Ocultar":"Mostrar"} anotaciones" title="${notasVisibles?"Ocultar":"Mostrar"} anotaciones"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>${notasVisibles?"":'<path d="m4 4 16 16"/>'}</svg></button>`;
 }
 window.toggleNotasVisibles=()=>{notasVisibles=!notasVisibles;renderPlayer()};
+/* Todas las anotaciones al lado de Mix (2 ene 2027, Dejota: «Al lado
+   de mix pantalla que abre una ventana emergente con el total de
+   anotaciones por canción todas visibles de todos los álbumes.
+   Pero si estoy dentro de un álbum se abre solo las de ese
+   álbum»): agrupadas por álbum, cada canción con su total
+   pendientes/total y todas sus anotaciones visibles con check
+   marcable aquí mismo. Tocar el título abre la ventana de esa
+   canción encima; al cerrarla se vuelve a esta. */
+let allNotesAlbumId=null,returnToAllNotes=false;
+function allNotesScope(albumId){
+  const scopeId=albumId!==undefined?albumId:(view.name==="album"?view.id:null);
+  const album=scopeId!=null?albumById(scopeId):null;
+  const songsOf=tracks=>tracks.map(t=>({t,ns:notasDe(t.id)})).filter(x=>x.ns.length);
+  const groups=album?[{album,songs:songsOf(albumTracks(album.id))}]
+    :[...sortedAlbums().map(a=>({album:a,songs:songsOf(albumTracks(a.id))})),
+      {album:null,songs:songsOf(looseTracks())}].filter(g=>g.songs.length);
+  const all=groups.flatMap(g=>g.songs.flatMap(x=>x.ns));
+  return {album,groups,pend:all.filter(n=>!n.done).length,total:all.length};
+}
+function allNotesBtnHtml(){
+  if(!lib)return "";
+  const s=allNotesScope();
+  const label=s.album?`Ver anotaciones de ${s.album.title}: ${s.pend} pendientes de ${s.total}`
+    :`Ver anotaciones de todos los álbumes: ${s.pend} pendientes de ${s.total}`;
+  return `<button class="allNotesBtn" onclick="openAllNotes()" aria-label="${esc(label)}" title="${esc(s.album?"Anotaciones · "+s.album.title:"Anotaciones · Todos los álbumes")}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 1.6 1.6L7.4 4.8"/><path d="M11 6h10"/><path d="m3 12 1.6 1.6 2.8-2.8"/><path d="M11 12h10"/><path d="m3 18 1.6 1.6 2.8-2.8"/><path d="M11 18h10"/></svg>${s.total?`<span><span class="${s.pend?"pend":""}">${s.pend}</span><span>/${s.total}</span></span>`:""}</button>`;
+}
+window.openAllNotes=()=>{returnToAllNotes=false;
+  allNotesAlbumId=view.name==="album"?view.id:null;renderAllNotesSheet()};
+window.openNotesFromAll=id=>{returnToAllNotes=true;openNotes(id)};
+function renderAllNotesSheet(){
+  const s=allNotesScope(allNotesAlbumId);
+  const count=ns=>{const p=ns.filter(n=>!n.done).length;
+    return `<span class="allNotesCount"><span class="${p?"pend":""}">${p}</span><span>/${ns.length}</span></span>`};
+  openSheet(`<div class="notesHead"><h2>Anotaciones · ${esc(s.album?s.album.title:"Todos los álbumes")}</h2>${s.total?`<span class="notesProg">${s.pend} pendiente${s.pend===1?"":"s"} de ${s.total}</span>`:""}</div>
+  ${s.total?s.groups.map(g=>`<section aria-label="${esc(g.album?g.album.title:"Canciones sin álbum")}">
+    ${s.album?"":`<div class="allNotesAlbum">${g.album&&g.album.coverKey?`<img src="${coverUrl(g.album)}" alt="" decoding="async" onerror="this.outerHTML='<div class=ph>♪</div>'">`:`<div class="ph" style="${phStyle(g.album?g.album.title:"Sin álbum")}">${esc(((g.album?g.album.title:"S")||"?")[0])}</div>`}<h3>${esc(g.album?g.album.title:"Sin álbum")}</h3>${count(g.songs.flatMap(x=>x.ns))}</div>`}
+    ${g.songs.map(({t,ns})=>{const prio=colorDe(t.id);return `<div class="allNotesSong">
+      <button class="allNotesSongHead" onclick="openNotesFromAll('${t.id}')" aria-label="Anotaciones de ${esc(t.title)}" title="Anotaciones">${prio?`<span class="prioDot ${prio}" aria-hidden="true"></span>`:""}<span class="st">${esc(t.title)}${vbadge(t)}</span>${count(ns)}</button>
+      ${ns.map(n=>`<div class="noteRow${n.done?" done":""}">
+        <button class="noteCheck" onclick="toggleNoteAll('${n.id}')" role="checkbox" aria-checked="${n.done?"true":"false"}" aria-label="${n.done?"Desmarcar":"Marcar"}: ${esc(n.text)}">${n.done?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>':""}</button>
+        <div class="noteBody"><div class="noteText">${esc(n.text)}</div>
+        <div class="noteMeta">${esc(n.author||"Web")}${n.createdAt?" · "+notaFecha(n.createdAt):""}</div></div>
+       </div>`).join("")}
+     </div>`}).join("")}
+   </section>`).join(""):`<div class="notesEmpty">${s.album?"Sin anotaciones en este álbum todavía.":"Sin anotaciones todavía."}</div>`}`,"notes allNotes");
+}
+window.toggleNoteAll=id=>{const n=notas.find(x=>x.id===id);if(!n)return;
+  n.done=!n.done;renderPlayer();renderAllNotesSheet();
+  notaOp({op:"toggle",id,done:n.done,author:notaAutor()})
+    .catch(()=>{toast("No se pudo guardar");
+      loadAll().then(()=>{renderPlayer();
+        if($("#modalRoot .sheet.allNotes"))renderAllNotesSheet()}).catch(()=>{})})};
+
 /* Anotaciones de la canción que suena en la vista principal, como en
    el espacio: lista con check marcable; añadir, borrar y color
    siguen en el panel de anotaciones que abre el check del mini. */
@@ -1419,6 +1490,7 @@ function renderPlayer(){
    </div></div><!-- tempo-mix:row:inicio -->
    <div class="tempoRow">
     ${t?notesBtnHtml(t)+notesEyeBtnHtml():""}
+    ${allNotesBtnHtml()}
     <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
     <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
    </div>
@@ -1461,6 +1533,7 @@ function openLyrics(){const t=trackById(currentId),ly=lyricOf(currentId);if(!t||
      <button class="stroke ${repeat?"on":""}" onclick="repeat=!repeat;if(repeat)followAlbum=false;this.classList.toggle('on',repeat);renderPlayer()" aria-label="Repetir"><svg viewBox="0 0 24 24"><path d="M17 2l3 3-3 3M7 22l-3-3 3-3M20 5H8a4 4 0 0 0-4 4v1M4 19h12a4 4 0 0 0 4-4v-1"/></svg></button>
     </div><!-- tempo-mix:lyrow:inicio -->
     <div class="lyTempoRow">
+     ${allNotesBtnHtml()}
      <button class="mixBtn" onclick="openMix()" aria-label="Abrir Mix: voz y pista por separado">Mix</button>
      <button class="mixBtn" onclick="openTempo()" aria-label="Abrir Bpm: tempo de la canción">Bpm</button>
     </div>
@@ -1569,7 +1642,7 @@ setTimeout(subirLetrasPendientes,4000);
 /* ---------- menús y edición ---------- */
 function openSheet(html,cls){const center=cls&&cls.split(" ").includes("notes");
   $("#modalRoot").innerHTML=`<div class="modal${center?" center":""}" onclick="if(event.target===this)closeSheet()"><div class="sheet ${cls||""}">${html}</div></div>`}
-window.closeSheet=()=>{$("#modalRoot").innerHTML=""};
+window.closeSheet=()=>{if(returnToAllNotes&&$("#modalRoot .sheet.notes")&&!$("#modalRoot .sheet.allNotes")){returnToAllNotes=false;renderAllNotesSheet();return}$("#modalRoot").innerHTML="";returnToAllNotes=false};
 document.addEventListener("keydown",e=>{if(e.key==="Escape"){if($("#modalRoot .modal"))closeSheet();else if(!$("#lyricsPanel").hidden)closeLyrics()}else if(!$("#lyricsPanel").hidden&&!e.target.matches("input,textarea,select")){if(e.key==="+"||e.key==="=")lyricSize(1);else if(e.key==="-"||e.key==="_")lyricSize(-1)}});
 window.newAlbum=()=>{openSheet(`<h2>Nuevo álbum</h2>
   <label>Título<input id="naT"></label><label>Artista<input id="naA" value="Dejota"></label>
@@ -1635,7 +1708,8 @@ async function notaOp(body){
   const r=await api("/api/notas",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify(body)});
   notas=r.notes||notas;if(r.colors)colores=r.colors;render();renderPlayer();
-  if($("#modalRoot .sheet.notes"))renderNotesSheet();
+  if($("#modalRoot .sheet.allNotes"))renderAllNotesSheet();
+  else if($("#modalRoot .sheet.notes"))renderNotesSheet();
 }
 window.setTrackColor=color=>{
   colores=colores.filter(c=>String(c.trackId)!==String(notesTrackId));
